@@ -44,7 +44,7 @@ export function MemoryView({ state, onAddFact, onRemoveFact }: MemoryViewProps) 
               src={BRAIN_JAR_STICKER_IMAGE}
               alt=""
               aria-hidden="true"
-              className="frankenstein-sticker pointer-events-none select-none h-14 w-14 shrink-0 -rotate-3 rounded-xl border border-[#2F3329] object-cover"
+              className="frankenstein-sticker select-none h-14 w-14 shrink-0 -rotate-3 rounded-xl border border-[#2F3329] object-cover"
             />
             <div>
               <h1 className="text-2xl font-bold tracking-tight text-[#F5F5F0]">

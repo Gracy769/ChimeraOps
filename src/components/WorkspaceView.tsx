@@ -11,6 +11,7 @@ import {
   FileCode2,
   Folder,
   FolderOpen,
+  History,
   Layers,
   Maximize2,
   Minimize2,
@@ -22,6 +23,7 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
+  Trash2,
   WrapText,
   Zap,
 } from 'lucide-react';
@@ -70,6 +72,7 @@ export type WorkspaceTab = 'orchestrator' | 'output' | 'diff' | 'sandbox';
 
 interface WorkspaceViewProps {
   state: WarRoomState;
+  activeConversationId: string | null;
   activeTab: WorkspaceTab;
   isAutoPlaying: boolean;
   showIncidentSim: boolean;
@@ -85,6 +88,8 @@ interface WorkspaceViewProps {
   onChangeDepthMode: (mode: DepthMode) => void;
   onSelectNode: (node: OrchestratorNodeId) => void;
   onBackHome: () => void;
+  onOpenConversation: (conversationId: string) => void;
+  onDeleteConversation: (conversationId: string) => void;
   onSelectIncident: (incidentId: IncidentId) => void;
   onSelectProvider: (providerId: ProviderId) => void;
   onToggleAutoPlay: () => void;
@@ -112,6 +117,7 @@ const WORKSPACE_TABS: Array<{ id: WorkspaceTab; label: string }> = [
 
 export function WorkspaceView({
   state,
+  activeConversationId,
   activeTab,
   isAutoPlaying,
   showIncidentSim,
@@ -127,6 +133,8 @@ export function WorkspaceView({
   onChangeDepthMode,
   onSelectNode,
   onBackHome,
+  onOpenConversation,
+  onDeleteConversation,
   onSelectIncident,
   onSelectProvider,
   onToggleAutoPlay,
@@ -149,6 +157,7 @@ export function WorkspaceView({
   const [auditError, setAuditError] = useState<string | null>(null);
   const [exportedNote, setExportedNote] = useState(false);
   const [stickerFailed, setStickerFailed] = useState(false);
+  const [showConvSwitcher, setShowConvSwitcher] = useState(false);
 
   // File tree & Code Diff selection state (starts unselected so "Select a file to show changes" shows cleanly)
   const [selectedFileId, setSelectedFileId] = useState<string | null>(null);
@@ -476,7 +485,7 @@ export function WorkspaceView({
       <div className="flex min-h-0 flex-1 overflow-hidden">
         {/* LEFT PANE: Organized Chimera Orchestrator Feed + Caveman / Headroom / GSD Auto-Compact */}
         <aside className="flex w-full max-w-[330px] shrink-0 flex-col border-r border-[#242420] bg-[#151514] lg:w-[320px] xl:w-[335px]">
-          <div className="flex items-center justify-between border-b border-[#23231F] px-3.5 py-2.5">
+          <div className="relative flex items-center justify-between border-b border-[#23231F] px-3.5 py-2.5">
             <div className="flex items-center gap-2">
               {!stickerFailed && (
                 <img
@@ -485,23 +494,109 @@ export function WorkspaceView({
                   aria-hidden="true"
                   referrerPolicy="no-referrer"
                   onError={() => setStickerFailed(true)}
-                  className="h-6 w-6 -rotate-3 rounded-md border border-[#2E3328] object-cover"
+                  className="frankenstein-sticker select-none h-6 w-6 -rotate-3 rounded-md border border-[#2E3328] object-cover"
                 />
               )}
               <span className="text-xs font-semibold text-[#F1F1EC]">
                 Chimera Orchestrator
               </span>
             </div>
-            {isThinking ? (
-              <WorkingDotsLabel />
-            ) : showIncidentSim ? (
-              <span className="font-mono text-[10px] text-[#7D7D75] tabular-nums">
-                {state.livePatched ? 'Healed' : `${blueprint.code} active`}
-              </span>
-            ) : (
-              <span className="rounded bg-[#1F2814] px-1.5 py-0.5 font-mono text-[10px] text-[#B3DF5B]">
-                {state.activeWork?.route?.workflow ?? 'Ready'}
-              </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                data-testid="workspace-conversations-btn"
+                onClick={() => setShowConvSwitcher((v) => !v)}
+                title="Switch saved conversations"
+                className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] transition-colors ${
+                  showConvSwitcher
+                    ? 'border-[#B3DF5B] bg-[#1E2713] text-[#B3DF5B]'
+                    : 'border-[#2A2A26] bg-[#191917] text-[#A8A8A0] hover:border-[#42423B] hover:text-white'
+                }`}
+              >
+                <History className="h-3 w-3 text-[#B3DF5B]" />
+                <span>{state.conversations.length}</span>
+              </button>
+              {isThinking ? (
+                <WorkingDotsLabel />
+              ) : showIncidentSim ? (
+                <span className="font-mono text-[10px] text-[#7D7D75] tabular-nums">
+                  {state.livePatched ? 'Healed' : `${blueprint.code}`}
+                </span>
+              ) : (
+                <span className="rounded bg-[#1F2814] px-1.5 py-0.5 font-mono text-[10px] text-[#B3DF5B]">
+                  {state.activeWork?.route?.workflow ?? 'Ready'}
+                </span>
+              )}
+            </div>
+
+            {showConvSwitcher && (
+              <div
+                data-testid="workspace-conversations-menu"
+                className="absolute left-2 right-2 top-full z-40 mt-1 max-h-72 overflow-y-auto rounded-xl border border-[#313B22] bg-[#141612] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.85)]"
+              >
+                <div className="flex items-center justify-between border-b border-[#24291D] px-2 pb-1.5 pt-0.5 text-[10px] font-mono uppercase tracking-wider text-[#B3DF5B]">
+                  <span>Saved Conversations ({state.conversations.length})</span>
+                  <button
+                    type="button"
+                    onClick={() => setShowConvSwitcher(false)}
+                    className="text-[#8E8E86] hover:text-white"
+                  >
+                    Close
+                  </button>
+                </div>
+                <div className="mt-1 space-y-1">
+                  {state.conversations.map((conv) => {
+                    const isReal = conv.kind === 'real' || Boolean(conv.workId || conv.work);
+                    const active = conv.id === activeConversationId;
+                    return (
+                      <div
+                        key={conv.id}
+                        className={`group flex items-center gap-1 rounded-lg border px-2 py-1.5 transition-colors ${
+                          active
+                            ? 'border-[#B3DF5B]/55 bg-[#1C2414]'
+                            : 'border-transparent hover:border-[#2C2F26] hover:bg-[#1B1D19]'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            onOpenConversation(conv.id);
+                            setShowConvSwitcher(false);
+                          }}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={`shrink-0 rounded px-1 py-0.5 font-mono text-[8.5px] font-semibold uppercase ${
+                                isReal
+                                  ? 'bg-[#212D15] text-[#B3DF5B]'
+                                  : 'bg-[#291F1A] text-[#FDBA74]'
+                              }`}
+                            >
+                              {isReal ? 'Swarm' : 'Inc'}
+                            </span>
+                            <span className="truncate text-[11px] font-medium text-[#F1F1EC]">
+                              {conv.title}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-between font-mono text-[9.5px] text-[#7D7D75]">
+                            <span>{conv.status === 'resolved' ? 'Saved · Done' : conv.status}</span>
+                            <span>{conv.updatedAt}</span>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteConversation(conv.id)}
+                          aria-label={`Delete ${conv.title}`}
+                          className="rounded p-1 text-[#6C6C64] opacity-0 hover:bg-[#2A1A1A] hover:text-[#FCA5A5] group-hover:opacity-100"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 
@@ -917,7 +1012,7 @@ export function WorkspaceView({
                     src={STITCHED_HEART_STICKER_IMAGE}
                     alt=""
                     aria-hidden="true"
-                    className="frankenstein-sticker pointer-events-none select-none hidden h-10 w-10 -rotate-6 rounded-xl border border-[#2F3329] object-cover sm:block"
+                    className="frankenstein-sticker select-none hidden h-10 w-10 -rotate-6 rounded-xl border border-[#2F3329] object-cover sm:block"
                   />
                   <div>
                     <div className="flex items-center gap-2">

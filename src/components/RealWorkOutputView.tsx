@@ -515,7 +515,7 @@ export function RealWorkOutputView({
               src={STITCHED_HEART_STICKER_IMAGE}
               alt=""
               aria-hidden="true"
-              className="frankenstein-sticker pointer-events-none select-none h-12 w-12 -rotate-3 rounded-xl border border-[#2F3329] object-cover"
+              className="frankenstein-sticker select-none h-12 w-12 -rotate-3 rounded-xl border border-[#2F3329] object-cover"
             />
             <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-[#2D3521] bg-[#191D14] text-[#B3DF5B]">
               <Terminal className="h-5 w-5" />
@@ -687,7 +687,7 @@ export function RealWorkOutputView({
                 src={LAB_COIL_STICKER_IMAGE}
                 alt=""
                 aria-hidden="true"
-                className="frankenstein-sticker pointer-events-none select-none h-7 w-7 -rotate-3 rounded-lg border border-[#2F3329] object-cover"
+                className="frankenstein-sticker select-none h-7 w-7 -rotate-3 rounded-lg border border-[#2F3329] object-cover"
               />
               <Hand className="h-3.5 w-3.5 text-[#B3DF5B]" />
               <span className="font-semibold text-[#F5F5F0]">

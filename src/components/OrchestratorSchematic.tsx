@@ -237,18 +237,18 @@ export function OrchestratorSchematic({
         </div>
 
         <div className="relative flex flex-1 flex-col items-center justify-center p-8 text-center">
-          {/* Decorative non-redirecting lab stickers */}
+          {/* Decorative non-redirecting lab stickers (animated on hover) */}
           <img
             src={LAB_COIL_STICKER_IMAGE}
             alt=""
             aria-hidden="true"
-            className="frankenstein-sticker pointer-events-none select-none absolute left-8 top-8 hidden h-16 w-16 -rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-80 lg:block"
+            className="frankenstein-sticker sticker-delay-1 select-none absolute left-8 top-8 hidden h-16 w-16 -rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-85 lg:block"
           />
           <img
             src={FRANKENSTEIN_STICKER_IMAGE}
             alt=""
             aria-hidden="true"
-            className="frankenstein-sticker pointer-events-none select-none absolute bottom-8 right-8 hidden h-16 w-16 rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-80 lg:block"
+            className="frankenstein-sticker sticker-delay-2 select-none absolute bottom-8 right-8 hidden h-16 w-16 rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-85 lg:block"
           />
 
           <div className="max-w-lg rounded-2xl border border-[#272723] bg-[#141413]/95 p-8 shadow-[0_24px_80px_rgba(0,0,0,0.55)]">

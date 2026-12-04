@@ -3,7 +3,9 @@ import {
   ChevronDown,
   Globe,
   History,
+  MessageSquare,
   Search,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
@@ -20,6 +22,7 @@ import { OrbitingComposer, WorkingDotsLabel } from './ThinkingComposer';
 
 interface HomePromptViewProps {
   state: WarRoomState;
+  activeConversationId: string | null;
   isWorking: boolean;
   depthMode: DepthMode;
   onChangeDepthMode: (mode: DepthMode) => void;
@@ -29,7 +32,8 @@ interface HomePromptViewProps {
   onStopSwarm: () => void;
   onOpenLiveTarget: () => void;
   onOpenHermesHub: () => void;
-  onOpenConversation: (incidentId: IncidentId) => void;
+  onOpenConversation: (conversationId: string) => void;
+  onDeleteConversation: (conversationId: string) => void;
 }
 
 const QUICK_TASKS: Array<{
@@ -70,6 +74,7 @@ const QUICK_TASKS: Array<{
 
 export function HomePromptView({
   state,
+  activeConversationId,
   isWorking,
   depthMode,
   onChangeDepthMode,
@@ -80,6 +85,7 @@ export function HomePromptView({
   onOpenLiveTarget,
   onOpenHermesHub,
   onOpenConversation,
+  onDeleteConversation,
 }: HomePromptViewProps) {
   const [prompt, setPrompt] = useState('');
   const [showSessions, setShowSessions] = useState(false);
@@ -119,11 +125,11 @@ export function HomePromptView({
 
   return (
     <div className="chimera-iso-bg relative flex min-h-screen flex-1 overflow-hidden pb-16 md:pb-0">
-      {/* Peripheral Die-Cut Creepy Frankenstein Laptop Stickers (Purely Decorative — Never Redirects Tabs) */}
+      {/* Peripheral Die-Cut Creepy Frankenstein Laptop Stickers (Animated on Hover — Never Redirects Tabs) */}
       {!failedStickers.skull && (
         <div
           aria-hidden="true"
-          className="frankenstein-sticker pointer-events-none select-none absolute left-8 top-24 z-10 hidden h-20 w-20 -rotate-12 overflow-hidden rounded-2xl border border-[#2D3228] bg-[#141413] p-0.5 opacity-85 xl:block"
+          className="frankenstein-sticker sticker-delay-1 select-none absolute left-8 top-24 z-10 hidden h-20 w-20 -rotate-12 overflow-hidden rounded-2xl border border-[#2D3228] bg-[#141413] p-0.5 opacity-90 xl:block"
         >
           <img
             src={SKULL_PCB_STICKER_IMAGE}
@@ -138,7 +144,7 @@ export function HomePromptView({
       {!failedStickers.jar && (
         <div
           aria-hidden="true"
-          className="frankenstein-sticker pointer-events-none select-none absolute right-10 top-24 z-10 hidden h-20 w-20 rotate-12 overflow-hidden rounded-2xl border border-[#2D3228] bg-[#141413] p-0.5 opacity-85 xl:block"
+          className="frankenstein-sticker sticker-delay-2 select-none absolute right-10 top-24 z-10 hidden h-20 w-20 rotate-12 overflow-hidden rounded-2xl border border-[#2D3228] bg-[#141413] p-0.5 opacity-90 xl:block"
         >
           <img
             src={BRAIN_JAR_STICKER_IMAGE}
@@ -153,7 +159,7 @@ export function HomePromptView({
       {!failedStickers.hand && (
         <div
           aria-hidden="true"
-          className="frankenstein-sticker pointer-events-none select-none absolute bottom-10 right-12 z-10 hidden h-20 w-20 -rotate-6 overflow-hidden rounded-2xl border border-[#2D3228] bg-[#141413] p-0.5 opacity-85 xl:block"
+          className="frankenstein-sticker sticker-delay-3 select-none absolute bottom-10 right-12 z-10 hidden h-20 w-20 -rotate-6 overflow-hidden rounded-2xl border border-[#2D3228] bg-[#141413] p-0.5 opacity-90 xl:block"
         >
           <img
             src={TESLA_HAND_STICKER_IMAGE}
@@ -165,14 +171,17 @@ export function HomePromptView({
         </div>
       )}
 
-      {/* Optional OpenBot-style Conversations Drawer */}
+      {/* Saved Conversations Drawer */}
       {showSessions && (
         <aside
+          data-testid="conversations-drawer"
           aria-label="Recent War Room conversations"
-          className="z-20 flex w-72 shrink-0 flex-col border-r border-[#262622] bg-[#121211]/95 p-4 backdrop-blur"
+          className="z-20 flex w-80 shrink-0 flex-col border-r border-[#262622] bg-[#121211]/95 p-4 backdrop-blur"
         >
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-[#F1F1EC]">Conversations</h2>
+            <h2 className="text-sm font-semibold text-[#F1F1EC]">
+              Conversations ({state.conversations.length})
+            </h2>
             <button
               type="button"
               onClick={() => setShowSessions(false)}
@@ -189,38 +198,89 @@ export function HomePromptView({
               type="text"
               value={sessionFilter}
               onChange={(e) => setSessionFilter(e.target.value)}
-              placeholder="Search incidents..."
+              placeholder="Search saved conversations..."
               aria-label="Search conversations"
               className="w-full rounded-lg border border-[#2A2A26] bg-[#181816] py-2 pl-8 pr-3 text-xs text-[#F1F1EC] placeholder-[#75756E] focus:border-[#B3DF5B] focus:outline-none"
             />
           </div>
 
           <div className="mt-4 flex-1 space-y-2 overflow-y-auto">
-            {filteredConversations.map((conv) => {
-              const busyItem = isWorking && conv.incidentId === state.incidentId;
-              return (
-                <button
-                  key={conv.id}
-                  type="button"
-                  onClick={() => onOpenConversation(conv.incidentId)}
-                  className="w-full rounded-xl border border-[#252521] bg-[#181816] px-3 py-2.5 text-left transition-colors hover:border-[#B3DF5B]/50 hover:bg-[#1E1E1B]"
-                >
-                  <div className="truncate text-xs font-medium text-[#F1F1EC]">
-                    {conv.title}
+            {filteredConversations.length === 0 ? (
+              <div className="rounded-xl border border-[#242420] bg-[#161614] p-3 text-xs text-[#8A8A82]">
+                No saved conversations match your filter.
+              </div>
+            ) : (
+              filteredConversations.map((conv) => {
+                const isReal = conv.kind === 'real' || Boolean(conv.workId || conv.work);
+                const busyItem =
+                  conv.status === 'working' ||
+                  (isWorking && conv.id === activeConversationId);
+                const isSelected = conv.id === activeConversationId;
+                const msgCount = conv.messages?.length ?? 0;
+                return (
+                  <div
+                    key={conv.id}
+                    data-testid={`conversation-item-${conv.id}`}
+                    className={`group flex items-start gap-1.5 rounded-xl border p-2.5 transition-colors ${
+                      isSelected
+                        ? 'border-[#B3DF5B]/60 bg-[#1B2214]'
+                        : 'border-[#252521] bg-[#181816] hover:border-[#B3DF5B]/45 hover:bg-[#1E1E1B]'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onOpenConversation(conv.id)}
+                      className="min-w-0 flex-1 text-left"
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span
+                          className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase ${
+                            isReal
+                              ? 'bg-[#202B14] text-[#B3DF5B]'
+                              : 'bg-[#281E1A] text-[#FDBA74]'
+                          }`}
+                        >
+                          {isReal ? 'Swarm' : 'Incident'}
+                        </span>
+                        <span className="truncate text-xs font-medium text-[#F1F1EC]">
+                          {conv.title}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 flex items-center justify-between text-[11px] text-[#8A8A82]">
+                        <span className="inline-flex items-center gap-1">
+                          <MessageSquare className="h-3 w-3 text-[#6E6E66]" />
+                          {conv.status === 'resolved'
+                            ? 'Saved · Done'
+                            : conv.status === 'working'
+                              ? 'Running'
+                              : 'Saved'}
+                          {msgCount > 0 && ` · ${msgCount} msgs`}
+                        </span>
+                        {busyItem ? (
+                          <WorkingDotsLabel />
+                        ) : (
+                          <span className="font-mono text-[10px] tabular-nums">
+                            {conv.updatedAt}
+                          </span>
+                        )}
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteConversation(conv.id);
+                      }}
+                      title="Delete saved conversation"
+                      aria-label={`Delete ${conv.title}`}
+                      className="rounded-lg p-1 text-[#6C6C64] opacity-0 transition-opacity hover:bg-[#2A1B1B] hover:text-[#FCA5A5] group-hover:opacity-100 focus:opacity-100"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
                   </div>
-                  <div className="mt-1 flex items-center justify-between text-[11px] text-[#8A8A82]">
-                    <span>
-                      {conv.status === 'resolved' ? 'Resolved' : 'Active incident'}
-                    </span>
-                    {busyItem ? (
-                      <WorkingDotsLabel />
-                    ) : (
-                      <span className="font-mono tabular-nums">{conv.updatedAt}</span>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </aside>
       )}
@@ -230,13 +290,14 @@ export function HomePromptView({
         <header className="flex items-center justify-between px-6 py-4">
           <button
             type="button"
+            data-testid="home-conversations-btn"
             onClick={() => setShowSessions((v) => !v)}
             className="inline-flex items-center gap-2 rounded-lg border border-[#2A2A26] bg-[#191917]/90 px-3 py-1.5 text-xs font-medium text-[#C8C8BF] transition-colors hover:border-[#3E3E38] hover:text-[#F1F1EC] whitespace-nowrap"
           >
             <History className="h-3.5 w-3.5 text-[#B3DF5B]" />
             <span>Conversations</span>
             <span className="font-mono text-[11px] text-[#85857D] tabular-nums">
-              ({state.conversations.length + state.workHistory.length})
+              ({state.conversations.length})
             </span>
           </button>
         </header>

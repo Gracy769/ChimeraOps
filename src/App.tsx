@@ -11,7 +11,19 @@ import {
   DEFAULT_OPTIMIZER_SETTINGS,
   type OptimizerSettings,
 } from './warroom/contextOptimizer';
+import {
+  formatConversationTitle,
+  loadSavedConversations,
+  loadSavedWorkHistory,
+  removeConversation,
+  resolveConversationToOpen,
+  saveConversations,
+  saveWorkHistory,
+  upsertConversation,
+} from './warroom/conversationStore';
 import type {
+  AgentMessage,
+  ConversationSummary,
   DepthMode,
   GeminiWarRoomAnalysis,
   HermesSkill,
@@ -95,6 +107,8 @@ export default function App() {
   const [chatBusy, setChatBusy] = useState(false);
   const [realWorkStatus, setRealWorkStatus] = useState('');
   const [chatError, setChatError] = useState<string | null>(null);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const activeConversationIdRef = useRef<string | null>(null);
   const activeStreamRef = useRef<AbortController | null>(null);
 
   const [state, setState] = useState<WarRoomState>(() => {
@@ -102,6 +116,8 @@ export default function App() {
     if (typeof window !== 'undefined') {
       initial.memoryFacts = loadSavedMemoryFacts();
       initial.skills = loadSavedSkills(initial.skills);
+      initial.conversations = loadSavedConversations(initial.conversations);
+      initial.workHistory = loadSavedWorkHistory();
     }
     return initial;
   });
@@ -127,6 +143,39 @@ export default function App() {
     }
   }, [state.skills]);
 
+  // Persist saved conversations across reloads
+  useEffect(() => {
+    saveConversations(state.conversations);
+  }, [state.conversations]);
+
+  // Persist work history across reloads
+  useEffect(() => {
+    saveWorkHistory(state.workHistory);
+  }, [state.workHistory]);
+
+  const syncRealConversation = (
+    prev: WarRoomState,
+    convId: string,
+    work: RealWorkExecution,
+    messages: AgentMessage[],
+    status: ConversationSummary['status'],
+    titleOverride?: string
+  ): ConversationSummary[] => {
+    const existing = prev.conversations.find((c) => c.id === convId);
+    const title = titleOverride ?? existing?.title ?? formatConversationTitle(work.prompt);
+    return upsertConversation(prev.conversations, {
+      id: convId,
+      title,
+      kind: 'real',
+      incidentId: prev.incidentId,
+      workId: work.id,
+      updatedAt: nowTimeLabel(),
+      status,
+      messages,
+      work,
+    });
+  };
+
   // Incident simulation playback timer (only used for interactive Chaos Lab / Incident demos)
   useEffect(() => {
     if (!isAutoPlaying) return;
@@ -151,6 +200,16 @@ export default function App() {
         } else if (next.currentStage === 'awaiting-human') {
           setSelectedNode('reviewer');
         }
+        const incConvId = `conv-${next.incidentId}`;
+        next.conversations = upsertConversation(next.conversations, {
+          id: incConvId,
+          title: next.sessionTitle,
+          kind: 'incident',
+          incidentId: next.incidentId,
+          updatedAt: nowTimeLabel(),
+          status: next.livePatched ? 'resolved' : 'active',
+          messages: next.messages,
+        });
         return next;
       });
     }, 950);
@@ -169,6 +228,7 @@ export default function App() {
     setState((prev) => {
       if (!prev.activeWork || prev.activeWork.status !== 'running') return prev;
       const stopped: RealWorkExecution = { ...prev.activeWork, status: 'stopped' };
+      const convId = activeConversationIdRef.current ?? `conv-${stopped.id}`;
       return {
         ...prev,
         activeWire: null,
@@ -177,6 +237,13 @@ export default function App() {
           stopped,
           ...prev.workHistory.filter((w) => w.id !== stopped.id),
         ],
+        conversations: syncRealConversation(
+          prev,
+          convId,
+          stopped,
+          prev.messages,
+          'active'
+        ),
       };
     });
   };
@@ -190,7 +257,8 @@ export default function App() {
    */
   const handleExecuteRealTask = async (
     rawPrompt: string,
-    modeOverride?: DepthMode
+    modeOverride?: DepthMode,
+    options?: { startNewConversation?: boolean }
   ) => {
     const cleanPrompt = rawPrompt.trim();
     if (!cleanPrompt) return;
@@ -210,6 +278,16 @@ export default function App() {
     setWorkspaceTab('orchestrator');
 
     const workId = `work-${Date.now()}`;
+    const startFresh =
+      Boolean(options?.startNewConversation) ||
+      !activeConversationIdRef.current ||
+      showIncidentSim;
+    const convId = startFresh
+      ? `conv-${workId}`
+      : (activeConversationIdRef.current ?? `conv-${workId}`);
+    activeConversationIdRef.current = convId;
+    setActiveConversationId(convId);
+
     const newWork: RealWorkExecution = {
       id: workId,
       prompt: cleanPrompt,
@@ -225,33 +303,48 @@ export default function App() {
     };
 
     const effectiveMode = modeOverride ?? depthMode;
+    const userMessage: AgentMessage = {
+      id: `msg-real-user-${Date.now()}`,
+      agent: 'human',
+      handle: '@you',
+      originRepo: 'Chimera Prompt',
+      timestamp: nowTimeLabel(),
+      headline: `Submitted task (${effectiveMode} mode)`,
+      body: cleanPrompt,
+    };
 
-    setState((prev) => ({
-      ...prev,
-      sessionTitle:
-        cleanPrompt.length > 44 ? `${cleanPrompt.slice(0, 44).trim()}...` : cleanPrompt,
-      activeWork: newWork,
-      workHistory: [newWork, ...prev.workHistory.slice(0, 11)],
-      activeWire: 'orch->inv',
-      stageStatuses: {
-        investigator: 'idle',
-        fixer: 'idle',
-        tester: 'idle',
-        reviewer: 'idle',
-      },
-      messages: [
-        ...prev.messages,
-        {
-          id: `msg-real-user-${Date.now()}`,
-          agent: 'human',
-          handle: '@you',
-          originRepo: 'Chimera Prompt',
-          timestamp: nowTimeLabel(),
-          headline: `Submitted task (${effectiveMode} mode)`,
-          body: cleanPrompt,
+    const convTitle = formatConversationTitle(cleanPrompt);
+
+    setState((prev) => {
+      const baseMessages = startFresh
+        ? []
+        : prev.messages.filter(
+            (m) => !m.id.startsWith('msg-alert-') && !m.id.startsWith('msg-seed-')
+          );
+      const nextMessages = [...baseMessages, userMessage];
+      return {
+        ...prev,
+        sessionTitle: startFresh ? convTitle : prev.sessionTitle || convTitle,
+        activeWork: newWork,
+        workHistory: [newWork, ...prev.workHistory.slice(0, 11)],
+        conversations: syncRealConversation(
+          prev,
+          convId,
+          newWork,
+          nextMessages,
+          'working',
+          startFresh ? convTitle : undefined
+        ),
+        activeWire: 'orch->inv',
+        stageStatuses: {
+          investigator: 'idle',
+          fixer: 'idle',
+          tester: 'idle',
+          reviewer: 'idle',
         },
-      ],
-    }));
+        messages: nextMessages,
+      };
+    });
 
     try {
       const response = await fetch('/api/warroom/execute-stream', {
@@ -319,27 +412,35 @@ export default function App() {
               route,
               activeSkills,
             };
+            const nextMessages: AgentMessage[] = [
+              ...prev.messages,
+              {
+                id: `msg-route-${Date.now()}`,
+                agent: 'orchestrator',
+                handle: '@router',
+                originRepo: 'Chimera 12-Workflow Smart Router',
+                timestamp: nowTimeLabel(),
+                headline: willFanOut
+                  ? `Classified as ${route.workflow} — waking Manager Council`
+                  : `Classified as ${route.workflow} — taking fast lane`,
+                routeBadge: `${route.workflow} · ${route.complexity} · ${route.mode}${activeSkills.length > 0 ? ` · skills: ${activeSkills.join(', ')}` : ''}`,
+                body: route.rationale,
+              },
+            ];
             return {
               ...prev,
               activeWork: updatedWork,
               workHistory: prev.workHistory.map((w) =>
                 w.id === updatedWork.id ? updatedWork : w
               ),
-              messages: [
-                ...prev.messages,
-                {
-                  id: `msg-route-${Date.now()}`,
-                  agent: 'orchestrator',
-                  handle: '@router',
-                  originRepo: 'Chimera 12-Workflow Smart Router',
-                  timestamp: nowTimeLabel(),
-                  headline: willFanOut
-                    ? `Classified as ${route.workflow} — waking Manager Council`
-                    : `Classified as ${route.workflow} — taking fast lane`,
-                  routeBadge: `${route.workflow} · ${route.complexity} · ${route.mode}${activeSkills.length > 0 ? ` · skills: ${activeSkills.join(', ')}` : ''}`,
-                  body: route.rationale,
-                },
-              ],
+              conversations: syncRealConversation(
+                prev,
+                convId,
+                updatedWork,
+                nextMessages,
+                'working'
+              ),
+              messages: nextMessages,
             };
           });
         } else if (eventName === 'plan') {
@@ -354,25 +455,33 @@ export default function App() {
             const botList = plan.assignments
               .map((a) => `${a.handle} [${a.topicWord}]`)
               .join(', ');
+            const nextMessages: AgentMessage[] = [
+              ...prev.messages,
+              {
+                id: `msg-plan-${Date.now()}`,
+                agent: 'orchestrator',
+                handle: '@senior_manager',
+                originRepo: 'Chimera Manager Council',
+                timestamp: nowTimeLabel(),
+                headline: `Topic [${plan.rootTopic}] distributed to ${plan.assignments.length} specialist${plan.assignments.length === 1 ? '' : 's'}`,
+                routeBadge: botList,
+                body: plan.coordinationNote,
+              },
+            ];
             return {
               ...prev,
               activeWork: updatedWork,
               workHistory: prev.workHistory.map((w) =>
                 w.id === updatedWork.id ? updatedWork : w
               ),
-              messages: [
-                ...prev.messages,
-                {
-                  id: `msg-plan-${Date.now()}`,
-                  agent: 'orchestrator',
-                  handle: '@senior_manager',
-                  originRepo: 'Chimera Manager Council',
-                  timestamp: nowTimeLabel(),
-                  headline: `Topic [${plan.rootTopic}] distributed to ${plan.assignments.length} specialist${plan.assignments.length === 1 ? '' : 's'}`,
-                  routeBadge: botList,
-                  body: plan.coordinationNote,
-                },
-              ],
+              conversations: syncRealConversation(
+                prev,
+                convId,
+                updatedWork,
+                nextMessages,
+                'working'
+              ),
+              messages: nextMessages,
             };
           });
         } else if (eventName === 'skill_broker') {
@@ -393,25 +502,33 @@ export default function App() {
             const badgeText = supplies
               .map((s) => `${s.targetHandle} ← ${s.suppliedSkillName}`)
               .join(' · ');
+            const nextMessages: AgentMessage[] = [
+              ...prev.messages,
+              {
+                id: `msg-skillbroker-${Date.now()}`,
+                agent: 'orchestrator',
+                handle: '@skill_bot',
+                originRepo: 'Hermes Skill Broker',
+                timestamp: nowTimeLabel(),
+                headline: `Monitored ${supplies.length} bot input${supplies.length === 1 ? '' : 's'} & supplied installed skills`,
+                routeBadge: badgeText,
+                body: supplies.map((s) => `• ${s.matchReason}`).join('\n'),
+              },
+            ];
             return {
               ...prev,
               activeWork: updatedWork,
               workHistory: prev.workHistory.map((w) =>
                 w.id === updatedWork.id ? updatedWork : w
               ),
-              messages: [
-                ...prev.messages,
-                {
-                  id: `msg-skillbroker-${Date.now()}`,
-                  agent: 'orchestrator',
-                  handle: '@skill_bot',
-                  originRepo: 'Hermes Skill Broker',
-                  timestamp: nowTimeLabel(),
-                  headline: `Monitored ${supplies.length} bot input${supplies.length === 1 ? '' : 's'} & supplied installed skills`,
-                  routeBadge: badgeText,
-                  body: supplies.map((s) => `• ${s.matchReason}`).join('\n'),
-                },
-              ],
+              conversations: syncRealConversation(
+                prev,
+                convId,
+                updatedWork,
+                nextMessages,
+                'working'
+              ),
+              messages: nextMessages,
             };
           });
         } else if (eventName === 'node_start') {
@@ -492,31 +609,39 @@ export default function App() {
               stages: [...current.stages, stageEntry],
               verificationChecks: stageChecks ?? current.verificationChecks,
             };
+            const nextMessages: AgentMessage[] = [
+              ...prev.messages,
+              {
+                id: `msg-node-${personaId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                agent: nodeId === 'synthesis' ? 'reviewer' : 'fixer',
+                handle,
+                originRepo: `Topic: ${topicWord}`,
+                timestamp: nowTimeLabel(),
+                headline,
+                routeBadge: topicWord,
+                body:
+                  nodeId === 'synthesis' || current.route?.workflow === 'trivial'
+                    ? content.length > 380
+                      ? `${content.slice(0, 380).trim()}...\n\n(Full deliverable ready in Output tab)`
+                      : content
+                    : summary,
+                skillLoaded: skillApplied ? `Hermes skill: ${skillApplied}` : undefined,
+              },
+            ];
             return {
               ...prev,
               activeWork: updatedWork,
               workHistory: prev.workHistory.map((w) =>
                 w.id === updatedWork.id ? updatedWork : w
               ),
-              messages: [
-                ...prev.messages,
-                {
-                  id: `msg-node-${personaId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                  agent: nodeId === 'synthesis' ? 'reviewer' : 'fixer',
-                  handle,
-                  originRepo: `Topic: ${topicWord}`,
-                  timestamp: nowTimeLabel(),
-                  headline,
-                  routeBadge: topicWord,
-                  body:
-                    nodeId === 'synthesis' || current.route?.workflow === 'trivial'
-                      ? content.length > 380
-                        ? `${content.slice(0, 380).trim()}...\n\n(Full deliverable ready in Output tab)`
-                        : content
-                      : summary,
-                  skillLoaded: skillApplied ? `Hermes skill: ${skillApplied}` : undefined,
-                },
-              ],
+              conversations: syncRealConversation(
+                prev,
+                convId,
+                updatedWork,
+                nextMessages,
+                'working'
+              ),
+              messages: nextMessages,
             };
           });
         } else if (eventName === 'synthesis_start') {
@@ -574,6 +699,13 @@ export default function App() {
               workHistory: prev.workHistory.map((w) =>
                 w.id === completed.id ? completed : w
               ),
+              conversations: syncRealConversation(
+                prev,
+                convId,
+                completed,
+                prev.messages,
+                'resolved'
+              ),
             };
           });
         } else if (eventName === 'error') {
@@ -592,6 +724,13 @@ export default function App() {
               activeWork: failed,
               workHistory: prev.workHistory.map((w) =>
                 w.id === failed.id ? failed : w
+              ),
+              conversations: syncRealConversation(
+                prev,
+                convId,
+                failed,
+                prev.messages,
+                'active'
               ),
             };
           });
@@ -632,6 +771,13 @@ export default function App() {
             workHistory: prev.workHistory.map((w) =>
               w.id === failed.id ? failed : w
             ),
+            conversations: syncRealConversation(
+              prev,
+              convId,
+              failed,
+              prev.messages,
+              'active'
+            ),
           };
         });
       }
@@ -645,7 +791,23 @@ export default function App() {
   const handleDispatchIncident = (prompt: string, explicitIncidentId: IncidentId) => {
     setChatError(null);
     setShowIncidentSim(true);
-    setState((prev) => dispatchPromptToWarRoom(prev, prompt, explicitIncidentId));
+    const incConvId = `conv-${explicitIncidentId}`;
+    activeConversationIdRef.current = incConvId;
+    setActiveConversationId(incConvId);
+    setState((prev) => {
+      const next = dispatchPromptToWarRoom(prev, prompt, explicitIncidentId);
+      next.activeWork = null;
+      next.conversations = upsertConversation(next.conversations, {
+        id: incConvId,
+        title: next.sessionTitle,
+        kind: 'incident',
+        incidentId: explicitIncidentId,
+        updatedAt: nowTimeLabel(),
+        status: 'active',
+        messages: next.messages,
+      });
+      return next;
+    });
     setSelectedNode('investigator');
     setWorkspaceTab('orchestrator');
     setSection('workspace');
@@ -654,6 +816,9 @@ export default function App() {
 
   const handleSelectIncident = (incidentId: IncidentId) => {
     setIsAutoPlaying(false);
+    const incConvId = `conv-${incidentId}`;
+    activeConversationIdRef.current = incConvId;
+    setActiveConversationId(incConvId);
     setState((prev) => {
       const fresh = createInitialWarRoomState(incidentId, prev.providerId);
       fresh.skills = structuredClone(prev.skills);
@@ -662,11 +827,86 @@ export default function App() {
       fresh.memoryFacts = structuredClone(prev.memoryFacts);
       fresh.routines = structuredClone(prev.routines);
       fresh.conversations = structuredClone(prev.conversations);
-      fresh.activeWork = prev.activeWork ? structuredClone(prev.activeWork) : null;
+      fresh.activeWork = null;
       fresh.workHistory = structuredClone(prev.workHistory);
       return fresh;
     });
     setSelectedNode('orchestrator');
+  };
+
+  const handleOpenConversation = (conversationId: string) => {
+    if (activeStreamRef.current) {
+      activeStreamRef.current.abort();
+      activeStreamRef.current = null;
+    }
+    setIsAutoPlaying(false);
+    setChatBusy(false);
+    setRealWorkStatus('');
+    setChatError(null);
+
+    const resolved = resolveConversationToOpen(
+      state.conversations,
+      state.workHistory,
+      conversationId
+    );
+    if (!resolved) return;
+
+    activeConversationIdRef.current = resolved.conversation.id;
+    setActiveConversationId(resolved.conversation.id);
+
+    if (resolved.kind === 'real') {
+      setShowIncidentSim(false);
+      setState((prev) => {
+        const nextWorkHistory =
+          resolved.activeWork &&
+          !prev.workHistory.some((w) => w.id === resolved.activeWork?.id)
+            ? [resolved.activeWork, ...prev.workHistory.slice(0, 11)]
+            : prev.workHistory;
+        return {
+          ...prev,
+          sessionTitle: resolved.sessionTitle,
+          activeWork: resolved.activeWork,
+          workHistory: nextWorkHistory,
+          messages: resolved.messages ?? [],
+          activeWire: resolved.activeWork?.status === 'completed' ? 'gate->live' : null,
+        };
+      });
+      setWorkspaceTab(resolved.targetTab);
+      setSection('workspace');
+      return;
+    }
+
+    setShowIncidentSim(true);
+    setState((prev) => {
+      const fresh = createInitialWarRoomState(resolved.incidentId, prev.providerId);
+      fresh.skills = structuredClone(prev.skills);
+      fresh.plugins = structuredClone(prev.plugins);
+      fresh.redisCache = structuredClone(prev.redisCache);
+      fresh.memoryFacts = structuredClone(prev.memoryFacts);
+      fresh.routines = structuredClone(prev.routines);
+      fresh.conversations = structuredClone(prev.conversations);
+      fresh.workHistory = structuredClone(prev.workHistory);
+      fresh.activeWork = null;
+      fresh.sessionTitle = resolved.sessionTitle;
+      if (resolved.messages && resolved.messages.length > 0) {
+        fresh.messages = structuredClone(resolved.messages);
+      }
+      return fresh;
+    });
+    setSelectedNode('orchestrator');
+    setWorkspaceTab('orchestrator');
+    setSection('workspace');
+  };
+
+  const handleDeleteConversation = (conversationId: string) => {
+    setState((prev) => ({
+      ...prev,
+      conversations: removeConversation(prev.conversations, conversationId),
+    }));
+    if (activeConversationIdRef.current === conversationId) {
+      activeConversationIdRef.current = null;
+      setActiveConversationId(null);
+    }
   };
 
   const handleSelectProvider = (providerId: ProviderId) => {
@@ -803,12 +1043,13 @@ export default function App() {
       {section === 'home' && (
         <HomePromptView
           state={state}
+          activeConversationId={activeConversationId}
           isWorking={isAutoPlaying || chatBusy}
           depthMode={depthMode}
           onChangeDepthMode={setDepthMode}
           onSelectProvider={handleSelectProvider}
           onExecuteRealTask={(promptText, mode) =>
-            void handleExecuteRealTask(promptText, mode)
+            void handleExecuteRealTask(promptText, mode, { startNewConversation: true })
           }
           onDispatchIncident={handleDispatchIncident}
           onStopSwarm={handleStopSwarm}
@@ -817,17 +1058,15 @@ export default function App() {
             setSection('workspace');
           }}
           onOpenHermesHub={() => setSection('skills')}
-          onOpenConversation={(incidentId) => {
-            handleSelectIncident(incidentId);
-            setWorkspaceTab('orchestrator');
-            setSection('workspace');
-          }}
+          onOpenConversation={handleOpenConversation}
+          onDeleteConversation={handleDeleteConversation}
         />
       )}
 
       {section === 'workspace' && (
         <WorkspaceView
           state={state}
+          activeConversationId={activeConversationId}
           activeTab={workspaceTab}
           isAutoPlaying={isAutoPlaying}
           showIncidentSim={showIncidentSim}
@@ -846,6 +1085,8 @@ export default function App() {
             handleStopSwarm();
             setSection('home');
           }}
+          onOpenConversation={handleOpenConversation}
+          onDeleteConversation={handleDeleteConversation}
           onSelectIncident={(incId) => {
             setShowIncidentSim(true);
             handleSelectIncident(incId);
@@ -870,7 +1111,9 @@ export default function App() {
           onClearSwarmCanvas={() => {
             handleStopSwarm();
             setShowIncidentSim(false);
-            setState((prev) => ({ ...prev, activeWork: null }));
+            activeConversationIdRef.current = null;
+            setActiveConversationId(null);
+            setState((prev) => ({ ...prev, activeWork: null, messages: [] }));
           }}
           chatBusy={chatBusy}
           chatError={chatError}
@@ -882,7 +1125,7 @@ export default function App() {
           state={state}
           onSelectProvider={handleSelectProvider}
           onDispatchBot={(promptText) =>
-            void handleExecuteRealTask(promptText, 'balanced')
+            void handleExecuteRealTask(promptText, 'balanced', { startNewConversation: true })
           }
         />
       )}

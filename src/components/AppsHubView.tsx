@@ -303,7 +303,7 @@ export function AppsHubView({
               src={LAB_COIL_STICKER_IMAGE}
               alt=""
               aria-hidden="true"
-              className="frankenstein-sticker pointer-events-none select-none h-14 w-14 shrink-0 rotate-3 rounded-xl border border-[#2F3329] object-cover"
+              className="frankenstein-sticker select-none h-14 w-14 shrink-0 rotate-3 rounded-xl border border-[#2F3329] object-cover"
             />
             <div>
               <div className="flex items-center gap-2.5">
@@ -573,7 +573,7 @@ export function AppsHubView({
                   src={FRANKENSTEIN_STICKER_IMAGE}
                   alt=""
                   aria-hidden="true"
-                  className="frankenstein-sticker pointer-events-none select-none hidden h-10 w-10 shrink-0 -rotate-6 rounded-xl border border-[#2F3329] object-cover sm:block"
+                  className="frankenstein-sticker sticker-delay-1 select-none hidden h-10 w-10 shrink-0 -rotate-6 rounded-xl border border-[#2F3329] object-cover sm:block"
                 />
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

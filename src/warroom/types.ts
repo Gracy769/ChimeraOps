@@ -287,9 +287,13 @@ export interface RoutineJob {
 export interface ConversationSummary {
   id: string;
   title: string;
+  kind?: 'real' | 'incident';
   incidentId: IncidentId;
+  workId?: string;
   updatedAt: string;
-  status: 'active' | 'resolved';
+  status: 'active' | 'resolved' | 'working';
+  messages?: AgentMessage[];
+  work?: RealWorkExecution | null;
 }
 
 export interface CustomDiagnosisOverride {
