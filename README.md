@@ -30,9 +30,10 @@ ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally t
 - The E2B client (REST create/delete plus the envd Connect RPC) and the Neon branch client were written against the public docs and tested only with mocked `fetch`. They have **not** been run against the live APIs. Expect to adjust response parsing on first real use.
 - **Admin token gate.** Routes that spend your credentials (`POST /api/sandbox/run`, `POST /api/db/branch`, `DELETE /api/db/branch/:id`, `POST /api/apps/dispatch`) require the secret `ADMIN_TOKEN`, sent as the `x-admin-token` header (or `Authorization: Bearer`). The UI has an "Admin token" field that keeps it in `sessionStorage` for the tab. When the integration itself is unconfigured the route answers `not_configured` and needs no token. When the integration is configured but `ADMIN_TOKEN` is unset, the route fails closed with `403 admin_not_configured`. A wrong or missing token gives `401 unauthorized`. For a public demo: set `ADMIN_TOKEN`, enter it once before recording, and visitors who do not know it can still use everything else (recorded replay, live probes, Hermes).
 - `GITHUB_ALLOWED_REPOS` (comma separated `owner/repo`) is mandatory for GitHub dispatch. With `GITHUB_TOKEN` set and no allowlist, dispatch returns `not_configured`.
+- Cloudflare D1 is this app's conversation and receipt store. Neon is used only for the optional branch create/delete integration; the app does not use Neon Postgres for its primary persistence.
 - Sandbox, Neon and dispatch routes use their own per-IP bucket (`SENSITIVE_RATE_LIMIT_PER_MIN`, default 5). The KV based limiter is best effort (eventually consistent, one KV write per allowed request, and the free tier allows about 1,000 writes per day). For atomic limits, uncomment the `ratelimits` block in `wrangler.jsonc` (bindings `RATE_LIMITER` and `SENSITIVE_RATE_LIMITER`). The Worker uses them when present and falls back to the KV/memory limiter otherwise. Neither needs a pre-created resource id.
 - Neon deletion only works on branches named `chimeraops-*` that are not protected. The app prefixes every branch it creates.
-- Without the `KV` and `D1` bindings uncommented in `wrangler.jsonc`, `npm run cf:deploy` still succeeds but runs with per-isolate rate limits, memory-only cache and no server persistence. Check `GET /api/runtime/status` first after every deploy: `d1.configured` and `cache.persistent` must be `true`.
+- If the `KV` and `D1` bindings are missing from `wrangler.jsonc`, `npm run cf:deploy` still succeeds but runs with per-isolate rate limits, memory-only cache and no server persistence. Check `GET /api/runtime/status` after every deploy: `d1.configured` and `cache.persistent` should be `true`.
 - Probes without `PROBE_BASE_URL` hit demo handlers written in this repo, not a customer system. The UI labels this `demo target`.
 - D1 rows are scoped by an `x-chimera-client` id sent by the browser. This is not authentication. Put Cloudflare Access in front of the Worker if the data matters.
 - The SSE stream has no heartbeat frames yet.
@@ -57,45 +58,33 @@ With no `GEMINI_API_KEY` the swarm runs in `RECORDED REPLAY` mode. Set `GEMINI_A
 
 Run everything from the repo root.
 
+The production Worker, KV namespace, D1 database, and Neon project are already provisioned for this repository and configured in `wrangler.jsonc`. Do not create duplicate resources. The Neon project ID is a non-secret variable; the app still needs `NEON_API_KEY` before branch operations become live. Primary app persistence remains on D1.
+
 ```bash
-# 1. Install and log in
+# Install and check the Cloudflare account
 npm install
-npx wrangler login
-
-# 2. KV namespace (rate limiter, Hermes cache, prompt cache). Copy the printed id.
-npx wrangler kv namespace create KV
-
-# 3. D1 database. Copy the printed database_id.
-npx wrangler d1 create chimeraops
-```
-
-4. In `wrangler.jsonc`, uncomment `kv_namespaces` and `d1_databases` and paste the two ids.
-5. Apply the schema (every file in `migrations/`) to the remote database:
-
-```bash
+npx wrangler whoami
 npx wrangler d1 migrations apply chimeraops --remote
 ```
 
    **Upgrading an existing deployment:** run the same command again before deploying new code. Later migrations add conversation type, work ID, and work payload columns. Without them, conversation persistence may fail or restored conversations may be incomplete.
 
-6. Set secrets. Each command prompts for the value. Skip any you do not need.
+Set any integration secrets you have. Each command prompts for the value; secrets can also be added later. `GITHUB_ALLOWED_REPOS`, `NEON_PROJECT_ID`, and other non-secret settings live in `wrangler.jsonc`.
 
 ```bash
 npx wrangler secret put GEMINI_API_KEY          # required for live mode
 npx wrangler secret put GITHUB_TOKEN
-npx wrangler secret put GITHUB_ALLOWED_REPOS    # required for GitHub dispatch (fails closed without it)
 npx wrangler secret put ADMIN_TOKEN             # required to use E2B, Neon and dispatch (fails closed without it)
 npx wrangler secret put LINEAR_API_KEY
 npx wrangler secret put SLACK_WEBHOOK_URL
 npx wrangler secret put DISCORD_WEBHOOK_URL
 npx wrangler secret put E2B_API_KEY
 npx wrangler secret put NEON_API_KEY
-npx wrangler secret put NEON_PROJECT_ID
 ```
 
-`wrangler secret put` needs the Worker to exist. If it asks to create it, accept, or run step 7 first and then set secrets.
+`wrangler secret put` deploys the updated Worker version. The Worker already exists, so secrets can be added now or after the initial deploy.
 
-7. Build and deploy:
+Build and deploy:
 
 ```bash
 npm run cf:deploy
@@ -125,7 +114,7 @@ Set non-secret vars in `wrangler.jsonc` `vars`, secrets with `wrangler secret pu
 | `DISCORD_WEBHOOK_URL` | secret | No | Needs a URL per request, else `not_configured` |
 | `E2B_API_KEY` | secret | No | Sandbox run returns `not_configured` |
 | `NEON_API_KEY` | secret | No | Branching returns `not_configured` |
-| `NEON_PROJECT_ID` | secret | No | Branching returns `not_configured` |
+| `NEON_PROJECT_ID` | var | With `NEON_API_KEY` | Branching returns `not_configured` |
 | `PROBE_BASE_URL` | var | No | Probes target built-in `/api/demo-target/*` |
 | `PORT` | env | No | Local Node server only, default `3000` |
 | `KV` | binding | No | Memory fallback |
