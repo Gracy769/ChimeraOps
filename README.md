@@ -30,7 +30,7 @@ ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally t
 - The E2B client (REST create/delete plus the envd Connect RPC) and the Neon branch client were written against the public docs and tested only with mocked `fetch`. They have **not** been run against the live APIs. Expect to adjust response parsing on first real use.
 - **Admin token gate.** Routes that spend your credentials (`POST /api/sandbox/run`, `POST /api/db/branch`, `DELETE /api/db/branch/:id`, `POST /api/apps/dispatch`) require the secret `ADMIN_TOKEN`, sent as the `x-admin-token` header (or `Authorization: Bearer`). The UI has an "Admin token" field that keeps it in `sessionStorage` for the tab. When the integration itself is unconfigured the route answers `not_configured` and needs no token. When the integration is configured but `ADMIN_TOKEN` is unset, the route fails closed with `403 admin_not_configured`. A wrong or missing token gives `401 unauthorized`. For a public demo: set `ADMIN_TOKEN`, enter it once before recording, and visitors who do not know it can still use everything else (recorded replay, live probes, Hermes).
 - `GITHUB_ALLOWED_REPOS` (comma separated `owner/repo`) is mandatory for GitHub dispatch. With `GITHUB_TOKEN` set and no allowlist, dispatch returns `not_configured`.
-- Sandbox, Neon and dispatch routes use their own per-IP bucket (`SENSITIVE_RATE_LIMIT_PER_MIN`, default 5). The KV based limiter is best effort (eventually consistent, one KV write per allowed request, and the free tier allows about 1,000 writes per day). For hard guarantees use the Workers Rate Limiting binding or Cloudflare Access.
+- Sandbox, Neon and dispatch routes use their own per-IP bucket (`SENSITIVE_RATE_LIMIT_PER_MIN`, default 5). The KV based limiter is best effort (eventually consistent, one KV write per allowed request, and the free tier allows about 1,000 writes per day). For atomic limits, uncomment the `ratelimits` block in `wrangler.jsonc` (bindings `RATE_LIMITER` and `SENSITIVE_RATE_LIMITER`). The Worker uses them when present and falls back to the KV/memory limiter otherwise. Neither needs a pre-created resource id.
 - Neon deletion only works on branches named `chimeraops-*` that are not protected. The app prefixes every branch it creates.
 - Without the `KV` and `D1` bindings uncommented in `wrangler.jsonc`, `npm run cf:deploy` still succeeds but runs with per-isolate rate limits, memory-only cache and no server persistence. Check `GET /api/runtime/status` first after every deploy: `d1.configured` and `cache.persistent` must be `true`.
 - Probes without `PROBE_BASE_URL` hit demo handlers written in this repo, not a customer system. The UI labels this `demo target`.
@@ -153,6 +153,14 @@ Set non-secret vars in `wrangler.jsonc` `vars`, secrets with `wrangler secret pu
 3. **Per-IP Sliding-Window Rate Limiting & Input Bounds**: Protects `/api/warroom/*`, `/api/hermes/install`, and `/api/apps/dispatch` with configurable per-IP rate limiting (`RATE_LIMIT_PER_MIN`, default `25` req/min) and an `8,000`-character prompt limit.
 
 ---
+
+### Headers, CORS and known limitations
+
+- Every Worker response gets `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, a strict `Referrer-Policy`, HSTS and a CSP (self plus Google Fonts). Static assets get the same headers from `public/_headers`.
+- No CORS headers are sent. State-changing `/api/*` requests with a foreign `Origin` get 403. Add trusted origins with the `ALLOWED_ORIGINS` var (comma separated).
+- The frontend is split into lazy chunks (`WorkspaceView`, react vendor), so the build no longer warns about a 500 kB chunk.
+- Known limitation: the admin token is a shared secret kept in `sessionStorage`. Signed, expiring sessions (per-user login) are not implemented.
+- Known limitation: without the optional rate limit bindings the limiter is best effort.
 
 ## License
 

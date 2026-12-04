@@ -15,3 +15,4 @@
 - [ ] `wrangler kv namespace create KV`, `wrangler d1 create chimeraops`, uncomment the bindings in `wrangler.jsonc` and paste the ids
 - [ ] `wrangler secret put` for each secret listed in requirements
 - [ ] `npm run build && npx wrangler deploy`
+- [x] Workers Rate Limiting binding with KV/memory fallback, security headers, same-origin API policy, lazy chunks
