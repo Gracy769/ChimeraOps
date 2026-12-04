@@ -14,6 +14,9 @@ function validKey(value: string | undefined): boolean {
 
 export type AIProvider = 'openrouter' | 'gemini' | 'none';
 
+// Keep a stalled upstream model from leaving the SSE run in a permanent "Working" state.
+const AI_REQUEST_TIMEOUT_MS = 45_000;
+
 /** OpenRouter is the preferred provider when configured; direct Gemini remains the fallback. */
 export function getAIProvider(env: Env): AIProvider {
   if (String(env.DEMO_MODE ?? '').toLowerCase() === 'true') return 'none';
@@ -29,7 +32,16 @@ export function isDemoModeEnabled(env: Env): boolean {
 /** A null client is valid when OpenRouter is the configured provider. */
 export function getGeminiClient(env: Env): GoogleGenAI | null {
   const apiKey = (env.GEMINI_API_KEY ?? '').trim();
-  return validKey(apiKey) ? new GoogleGenAI({ apiKey }) : null;
+  return validKey(apiKey)
+    ? new GoogleGenAI({
+        apiKey,
+        httpOptions: {
+          timeout: AI_REQUEST_TIMEOUT_MS,
+          // A second long wait plus exponential backoff is not useful for an interactive run.
+          retryOptions: { attempts: 1 },
+        },
+      })
+    : null;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -115,6 +127,7 @@ async function generateWithOpenRouter(
       'X-Title': 'ChimeraOps',
     },
     body: JSON.stringify(openRouterRequestBody(env, request)),
+    signal: AbortSignal.timeout(AI_REQUEST_TIMEOUT_MS),
   });
 
   if (!response.ok) {
