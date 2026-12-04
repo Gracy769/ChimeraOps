@@ -1,81 +1,140 @@
-# ChimeraOps: Autonomous Multi-Agent AI War Room
-
-> **One-Line Pitch:** An autonomous multi-agent AI War Room that stitches a **12-Workflow Smart Router**, **NousResearch Hermes `SKILL.md` Marketplace Sync**, a **MiroFish 14-Persona Swarm Council**, **Caveman + Headroom + GSD Context Optimizers**, and a **Incident Rehearsal Sandbox (KV cache · Neon · E2B, live when keyed)** into one real-time schematic command center.
-
----
-
-## What is Live, Not configured, or Recorded
-
-ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally through `server.ts`). Every integration reports its real status. Nothing returns fake success: without credentials a feature says `not_configured` or is labeled `RECORDED`.
-
-| Feature | Live when | Without credentials |
-| :--- | :--- | :--- |
-| **War Room swarm** (`POST /api/warroom/execute-stream`, SSE) | `OPENROUTER_API_KEY` or `GEMINI_API_KEY` is set | **Recorded**: deterministic replay, badge shows `RECORDED REPLAY` |
-| **12-workflow router** (`src/warroom/taskRouter.ts`) | Always (heuristics, plus OpenRouter or Gemini when keyed) | Heuristics only |
-| **14-persona roster** (`src/warroom/personaCatalog.ts`) | Always | Same |
-| **Hermes `SKILL.md` marketplace** | Always (SSRF-safe fetch, KV cache if bound) | Bundled fallback index if upstream is unreachable |
-| **Context optimizers** (caveman, headroom, GSD) | Always | Same |
-| **GitHub PR** (Apps Hub, artifact only: adds `.chimeraops/patches/<id>.patch`, does not modify source files) | `GITHUB_TOKEN` (plus `GITHUB_ALLOWED_REPOS`) | `not_configured` receipt |
-| **Linear issue** (Apps Hub) | `LINEAR_API_KEY` | `not_configured` receipt |
-| **Slack / Discord** (Apps Hub) | `SLACK_WEBHOOK_URL` / `DISCORD_WEBHOOK_URL`, or a URL per request (host allowlisted) | `not_configured` receipt |
-| **Prompt cache** (exact match on normalized prompt, no embeddings) | `KV` binding | Per-isolate memory fallback |
-| **Conversations, incident runs, dispatch receipts** | `DB` (D1) binding | Browser localStorage only |
-| **Sandbox code execution** (`POST /api/sandbox/run`) | `E2B_API_KEY` | `not_configured`, UI labeled `RECORDED` |
-| **Database branching** (`POST /api/db/branch`) | `NEON_API_KEY` and `NEON_PROJECT_ID` | `not_configured`, UI labeled `RECORDED` |
-| **Endpoint probes** (`POST /api/probe`) | Always. Hits the built-in `/api/demo-target/*` endpoints, or `PROBE_BASE_URL` if set (a custom target sends fixed POSTs, so it needs the admin token) | n/a |
-| **Guided incident story** (`INC-0304`, `INC-0419`, `INC-0512`: sandbox tests, cache list) | n/a | Local scripted data, labeled `RECORDED` |
-
-**Honest caveats**
-
-- The E2B client (REST create/delete plus the envd Connect RPC) and the Neon branch client were written against the public docs and tested only with mocked `fetch`. They have **not** been run against the live APIs. Expect to adjust response parsing on first real use.
-- **Admin token gate.** Routes that spend your credentials (`POST /api/sandbox/run`, `POST /api/db/branch`, `DELETE /api/db/branch/:id`, `POST /api/apps/dispatch`) require the secret `ADMIN_TOKEN`, sent as the `x-admin-token` header (or `Authorization: Bearer`). The UI has an "Admin token" field that keeps it in `sessionStorage` for the tab. When the integration itself is unconfigured the route answers `not_configured` and needs no token. When the integration is configured but `ADMIN_TOKEN` is unset, the route fails closed with `403 admin_not_configured`. A wrong or missing token gives `401 unauthorized`. For a public demo: set `ADMIN_TOKEN`, enter it once before recording, and visitors who do not know it can still use everything else (recorded replay, live probes, Hermes).
-- `GITHUB_ALLOWED_REPOS` (comma separated `owner/repo`) is mandatory for GitHub dispatch. With `GITHUB_TOKEN` set and no allowlist, dispatch returns `not_configured`.
-- Cloudflare D1 is this app's conversation and receipt store. Neon is used only for the optional branch create/delete integration; the app does not use Neon Postgres for its primary persistence.
-- Sandbox, Neon and dispatch routes use their own per-IP bucket (`SENSITIVE_RATE_LIMIT_PER_MIN`, default 5). The KV based limiter is best effort (eventually consistent, one KV write per allowed request, and the free tier allows about 1,000 writes per day). For atomic limits, uncomment the `ratelimits` block in `wrangler.jsonc` (bindings `RATE_LIMITER` and `SENSITIVE_RATE_LIMITER`). The Worker uses them when present and falls back to the KV/memory limiter otherwise. Neither needs a pre-created resource id.
-- Neon deletion only works on branches named `chimeraops-*` that are not protected. The app prefixes every branch it creates.
-- If the `KV` and `D1` bindings are missing from `wrangler.jsonc`, `npm run cf:deploy` still succeeds but runs with per-isolate rate limits, memory-only cache and no server persistence. Check `GET /api/runtime/status` after every deploy: `d1.configured` and `cache.persistent` should be `true`.
-- Probes without `PROBE_BASE_URL` hit demo handlers written in this repo, not a customer system. The UI labels this `demo target`.
-- D1 rows are scoped by an `x-chimera-client` id sent by the browser. This is not authentication. Put Cloudflare Access in front of the Worker if the data matters.
-- The SSE stream has no heartbeat frames yet.
+<div align="center">
+  <img src="public/chimeraops-logo.svg" width="88" height="88" alt="ChimeraOps logo" />
+  <h1>ChimeraOps</h1>
+  <p><strong>An autonomous AI war room for planning, debugging, and rehearsing production incidents.</strong></p>
+  <p>Route a task to a specialist swarm, coordinate the work, and get a reviewed deliverable in one command center.</p>
+  <p>
+    <a href="https://chimeraops.graceperez769.workers.dev">Open the live app</a>
+  </p>
+  <p>
+    <img alt="React" src="https://img.shields.io/badge/React-19-149ECA?logo=react&logoColor=white" />
+    <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-7-3178C6?logo=typescript&logoColor=white" />
+    <img alt="Cloudflare Workers" src="https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white" />
+    <img alt="OpenRouter" src="https://img.shields.io/badge/AI-OpenRouter-6B5CE7" />
+    <img alt="Gemini" src="https://img.shields.io/badge/AI-Gemini-4285F4?logo=googlegemini&logoColor=white" />
+    <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-B3DF5B" />
+  </p>
+</div>
 
 ---
 
-## Quick Start (local)
+## Live Video Walkthrough
 
-Prerequisites: **Node.js** 22.12+ (Wrangler requires it, and the test DB uses `node:sqlite`) and **npm**.
+<!-- Add your video, GIF, or GitHub video attachment here. -->
+<br />
+<br />
+<br />
+<br />
+<br />
+
+---
+
+## What is ChimeraOps?
+
+ChimeraOps is a multi-agent AI workspace built around a Hono API and a React interface. Its task router classifies work, selects specialist roles, loads relevant Hermes skills, and streams the plan and final output to the War Room.
+
+It also includes an incident rehearsal space for exercising endpoint probes, reviewing patch proposals, running code in E2B, and creating isolated Neon branches. Integrations report their actual configuration state; unavailable services are shown as unconfigured or recorded rather than presented as successful.
+
+## Capabilities
+
+| Capability | How it works |
+| --- | --- |
+| **AI War Room** | Streams multi-agent execution over SSE. OpenRouter is preferred when configured; direct Gemini is the fallback. |
+| **Task router** | Classifies requests into 12 workflows, with heuristic routing available even without AI credentials. |
+| **Specialist swarm** | Selects a role-based team, assigns subtasks, and combines the results into a reviewed deliverable. |
+| **Hermes skills** | Searches and installs `SKILL.md` references, with a bundled catalog fallback and KV caching when available. |
+| **Context optimization** | Applies Caveman, Headroom, and GSD techniques to reduce noise and structure work. |
+| **Incident rehearsal** | Runs demo or configured endpoint probes and records incident runs in D1. |
+| **Prompt cache** | Caches exact matches over normalized prompts in KV. This is not an embedding or vector search. |
+| **Persistent history** | Stores conversations, incident runs, and dispatch receipts in Cloudflare D1. |
+| **Apps Hub** | Can create GitHub patch-artifact PRs and dispatch to Linear, Slack, or Discord when credentials are configured. |
+| **Sandbox and database branches** | Can run code in E2B and create/delete Neon branches when credentials and the admin token are configured. |
+
+### Integrations
+
+| Integration | Configuration | Behavior |
+| --- | --- | --- |
+| OpenRouter | `OPENROUTER_API_KEY` | Preferred AI provider; defaults to `google/gemini-3.8-flash`. |
+| Google Gemini | `GEMINI_API_KEY` | Direct Gemini fallback when OpenRouter is unavailable or fails. |
+| GitHub | `GITHUB_TOKEN`, `GITHUB_ALLOWED_REPOS` | Creates a PR containing a `.chimeraops/patches/<id>.patch` artifact; it does not modify source files. |
+| Slack | `SLACK_WEBHOOK_URL` or a request webhook URL | Sends the Apps Hub message to an allowlisted webhook host. |
+| Discord | `DISCORD_WEBHOOK_URL` or a request webhook URL | Sends the Apps Hub message to an allowlisted webhook host. |
+| Linear | `LINEAR_API_KEY` | Creates an issue from the Apps Hub. |
+| E2B | `E2B_API_KEY` | Runs the requested code in an E2B sandbox. |
+| Neon | `NEON_API_KEY`, `NEON_PROJECT_ID` | Creates and deletes branches prefixed with `chimeraops-`; Neon is not the primary app database. |
+
+Credential-backed actions require `ADMIN_TOKEN`. Set it as a Worker secret and enter it in the app's Admin token field. The app keeps the entered token in `sessionStorage` for the current tab.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser[React UI] --> Worker[Cloudflare Worker · Hono API]
+    Worker --> Router[12-workflow router]
+    Worker --> AI[OpenRouter]
+    AI -. fallback .-> Gemini[Google Gemini]
+    Worker --> KV[Cloudflare KV · cache and rate limits]
+    Worker --> D1[Cloudflare D1 · app persistence]
+    Worker -. optional .-> E2B[E2B sandbox]
+    Worker -. optional .-> Neon[Neon branches]
+    Worker -. optional .-> Apps[GitHub · Linear · Slack · Discord]
+    Worker --> Assets[Static app assets]
+```
+
+## Run locally
+
+### Requirements
+
+- Node.js 22.12 or newer
+- npm
+
+### Start the Node development server
 
 ```bash
 npm install
-cp .env.example .env      # all keys are optional
-npm run dev               # http://localhost:3000
 ```
 
-With neither AI key set, the swarm runs in `RECORDED REPLAY` mode. OpenRouter is preferred when configured; direct Gemini is the fallback. For local runs, set the keys in `.env` or copy `.dev.vars.example` to `.dev.vars` for `npm run cf:dev`.
+Copy `.env.example` to `.env`, then start the app:
 
----
+```bash
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000). Without either AI key, the War Room uses a deterministic recorded replay.
+
+### Run with Wrangler
+
+Copy `.dev.vars.example` to `.dev.vars`, add any local secrets you want to use, then run:
+
+```bash
+npm run cf:dev
+```
+
+Wrangler uses local emulation for KV and D1 by default. Apply migrations to the local D1 database when needed:
+
+```bash
+npx wrangler d1 migrations apply chimeraops --local
+```
 
 ## Deploy to Cloudflare
 
-Run everything from the repo root.
+The production Worker, KV namespace, and D1 database are already provisioned and referenced in `wrangler.jsonc`. The Neon project is linked locally for CLI use; its non-secret project ID is also configured for the Worker. The app uses D1 for primary persistence and Neon for optional branch operations.
 
-The production Worker, KV namespace, D1 database, and Neon project are already provisioned for this repository and configured in `wrangler.jsonc`. The app prefers OpenRouter when `OPENROUTER_API_KEY` exists and falls back to direct Gemini. The Neon project ID is a non-secret variable; the app still needs `NEON_API_KEY` before branch operations become live. Primary app persistence remains on D1.
+Install dependencies, confirm the Cloudflare account, and apply any pending D1 migrations:
 
 ```bash
-# Install and check the Cloudflare account
 npm install
 npx wrangler whoami
 npx wrangler d1 migrations apply chimeraops --remote
 ```
 
-   **Upgrading an existing deployment:** run the same command again before deploying new code. Later migrations add conversation type, work ID, and work payload columns. Without them, conversation persistence may fail or restored conversations may be incomplete.
-
-Set any integration secrets you have. Each command prompts for the value; secrets can also be added later. `GITHUB_ALLOWED_REPOS`, `NEON_PROJECT_ID`, and other non-secret settings live in `wrangler.jsonc`.
+Add whichever integration secrets you have. Wrangler prompts for each value; never put API keys in `wrangler.jsonc` or commit them to the repository.
 
 ```bash
-npx wrangler secret put OPENROUTER_API_KEY     # preferred AI provider
-npx wrangler secret put GEMINI_API_KEY          # direct Gemini fallback
+npx wrangler secret put OPENROUTER_API_KEY
+npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put ADMIN_TOKEN
 npx wrangler secret put GITHUB_TOKEN
-npx wrangler secret put ADMIN_TOKEN             # required to use E2B, Neon and dispatch (fails closed without it)
 npx wrangler secret put LINEAR_API_KEY
 npx wrangler secret put SLACK_WEBHOOK_URL
 npx wrangler secret put DISCORD_WEBHOOK_URL
@@ -83,79 +142,75 @@ npx wrangler secret put E2B_API_KEY
 npx wrangler secret put NEON_API_KEY
 ```
 
-`wrangler secret put` deploys the updated Worker version. The Worker already exists, so secrets can be added now or after the initial deploy.
-
-Build and deploy:
+`wrangler secret put` publishes a Worker version. After configuring the secrets you want, build and deploy:
 
 ```bash
 npm run cf:deploy
 ```
 
-Wrangler prints the `https://chimeraops.<account>.workers.dev` URL. Check `GET /api/health`, `GET /api/runtime/status` and `GET /api/integrations/status` to see which integrations are live.
+The current deployment is [chimeraops.graceperez769.workers.dev](https://chimeraops.graceperez769.workers.dev). Check these endpoints to see live configuration:
 
-**Git alternative (Workers Builds):** push the repo to GitHub, then in the Cloudflare dashboard go to Workers & Pages, Create, Import a repository. Use build command `npm run build` and deploy command `npx wrangler deploy`. Add the secrets under Settings, Variables and Secrets. KV and D1 ids still have to be committed in `wrangler.jsonc`, and the D1 migration is still applied once with the command in step 5.
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/health` | Worker health and demo/live mode. |
+| `GET /api/runtime/status` | AI provider, KV, D1, E2B, Neon, and probe status. |
+| `GET /api/integrations/status` | GitHub, Linear, Slack, Discord, and admin-token status. |
 
-### Environment reference
+For a new Cloudflare account, create the KV namespace and D1 database first, then add their IDs to `wrangler.jsonc`. Apply `migrations/` to the remote D1 database before deploying.
 
-Set non-secret vars in `wrangler.jsonc` `vars`, secrets with `wrangler secret put`, local values in `.env` (Node) or `.dev.vars` (wrangler dev).
+## Configuration reference
 
-| Name | Kind | Required | When absent |
-| :--- | :--- | :--- | :--- |
-| `OPENROUTER_API_KEY` | secret | No | Falls back to direct Gemini when configured, otherwise `RECORDED REPLAY` |
-| `OPENROUTER_MODEL` | var | No | `google/gemini-3.8-flash` |
-| `GEMINI_API_KEY` | secret | For fallback AI | `RECORDED REPLAY` mode when OpenRouter is also absent |
-| `GEMINI_MODEL` | var | No | `gemini-3.8-flash` |
-| `GEMINI_FALLBACK_MODEL` | var | No | `gemini-3.5-flash-lite` |
-| `DEMO_MODE` | var | No | Set `true` to force recorded replay even with a key |
-| `RATE_LIMIT_PER_MIN` | var | No | `25` per IP (minimum 5) |
-| `GITHUB_TOKEN` | secret | No | GitHub dispatch returns `not_configured` |
-| `GITHUB_ALLOWED_REPOS` | var/secret | With `GITHUB_TOKEN` | GitHub dispatch returns `not_configured` (fails closed) |
-| `ADMIN_TOKEN` | secret | With any of E2B, Neon, GitHub, Linear, Slack, Discord | Those routes return `403 admin_not_configured` |
-| `SENSITIVE_RATE_LIMIT_PER_MIN` | var | No | `5` per IP (minimum 1) for sandbox, Neon and dispatch |
-| `LINEAR_API_KEY` | secret | No | Linear dispatch returns `not_configured` |
-| `SLACK_WEBHOOK_URL` | secret | No | Needs a URL per request, else `not_configured` |
-| `DISCORD_WEBHOOK_URL` | secret | No | Needs a URL per request, else `not_configured` |
-| `E2B_API_KEY` | secret | No | Sandbox run returns `not_configured` |
-| `NEON_API_KEY` | secret | No | Branching returns `not_configured` |
-| `NEON_PROJECT_ID` | var | With `NEON_API_KEY` | Branching returns `not_configured` |
-| `PROBE_BASE_URL` | var | No | Probes target built-in `/api/demo-target/*` |
-| `PORT` | env | No | Local Node server only, default `3000` |
-| `KV` | binding | No | Memory fallback |
-| `DB` | binding | No | No server persistence |
+Set sensitive values with `wrangler secret put`. Set non-secret values in `wrangler.jsonc` under `vars`. Local Node values go in `.env`; local Worker values go in `.dev.vars`.
 
----
+| Name | Type | Used for |
+| --- | --- | --- |
+| `OPENROUTER_API_KEY` | Secret | Preferred AI provider. |
+| `OPENROUTER_MODEL` | Variable | Defaults to `google/gemini-3.8-flash`. |
+| `GEMINI_API_KEY` | Secret | Direct Gemini fallback. |
+| `GEMINI_MODEL` | Variable | Defaults to `gemini-3.8-flash`. |
+| `GEMINI_FALLBACK_MODEL` | Variable | Defaults to `gemini-3.5-flash-lite`. |
+| `DEMO_MODE` | Variable | Set to `true` to force recorded replay. |
+| `ADMIN_TOKEN` | Secret | Required for credential-backed dispatch, E2B, Neon, and custom probes. |
+| `GITHUB_TOKEN` | Secret | Authorizes GitHub patch-artifact PRs. |
+| `GITHUB_ALLOWED_REPOS` | Variable | Comma-separated `owner/repo` allowlist; empty means GitHub dispatch is refused. |
+| `LINEAR_API_KEY` | Secret | Authorizes Linear issue creation. |
+| `SLACK_WEBHOOK_URL` | Secret | Default Slack incoming webhook. A request URL can also be supplied. |
+| `DISCORD_WEBHOOK_URL` | Secret | Default Discord incoming webhook. A request URL can also be supplied. |
+| `E2B_API_KEY` | Secret | Authorizes sandbox execution. |
+| `NEON_API_KEY` | Secret | Authorizes Neon branch operations. |
+| `NEON_PROJECT_ID` | Variable | Neon project ID used for branch operations. |
+| `PROBE_BASE_URL` | Variable | Optional external probe target; requires `ADMIN_TOKEN`. |
+| `RATE_LIMIT_PER_MIN` | Variable | General request limit; defaults to 25 per IP. |
+| `SENSITIVE_RATE_LIMIT_PER_MIN` | Variable | Sandbox, Neon, and dispatch limit; defaults to 5 per IP. |
+| `KV` | Binding | Prompt/Hermes cache and best-effort rate limiting. |
+| `DB` | Binding | D1 persistence for conversations, incident runs, and dispatch receipts. |
 
-## Scripts & Verification Suite
+## Scripts
 
 | Command | Description |
-| :--- | :--- |
-| `npm run dev` | Starts the Hono API (shared with the Cloudflare Worker) + Vite on port `3000` |
-| `npm test` | Runs all unit and property-based invariant test suites (`src/warroom`, `worker`, `worker/integrations`, `worker/services`) via Node's native test runner |
-| `npm run lint` | Runs strict TypeScript typechecking (`tsc --noEmit`) |
-| `npm run build` | Builds the production client bundle into `dist/` |
-| `npm run start:prod` | Serves the production build and `/api/*` routes on port `3000` |
-| `npm run cf:dev` | Builds, then runs the Worker locally with `wrangler dev` |
-| `npm run cf:deploy` | Builds and deploys to Cloudflare Workers (see Deploy to Cloudflare above) |
-| `npm run cf:types` | Generates Worker binding types |
+| --- | --- |
+| `npm run dev` | Starts the Hono API and Vite development server. |
+| `npm run start:prod` | Serves the production build and API locally. |
+| `npm run build` | Builds the production client bundle. |
+| `npm run preview` | Previews the Vite build locally. |
+| `npm run lint` | Runs TypeScript checking. |
+| `npm test` | Runs the unit and property-based test suites. |
+| `npm run cf:dev` | Builds the app and starts Wrangler local development. |
+| `npm run cf:deploy` | Builds and deploys the Worker and static assets. |
+| `npm run cf:types` | Generates Cloudflare Worker binding types. |
 
----
+## Security and limitations
 
-## Security & Hardening
-
-1. **SSRF-Safe Hermes `SKILL.md` Importer (`validateSafeSkillUrl`)**: Rejects non-HTTPS protocols, private/loopback IPs, path traversal (`..`), and unapproved hosts. Only permits `raw.githubusercontent.com`, `github.com`, `nousresearch.github.io`, and `hermes-agent.nousresearch.com`, with manual redirect validation.
-2. **Untrusted `SKILL.md` Prompt-Injection Sandboxing (`sanitizeUntrustedSkillMarkdown`)**: Strips role-override and system-override directives from imported markdown and wraps external skill text inside `<untrusted_skill_reference data_only="true">...</untrusted_skill_reference>` tags.
-3. **Per-IP Sliding-Window Rate Limiting & Input Bounds**: Protects `/api/warroom/*`, `/api/hermes/install`, and `/api/apps/dispatch` with configurable per-IP rate limiting (`RATE_LIMIT_PER_MIN`, default `25` req/min) and an `8,000`-character prompt limit.
-
----
-
-### Headers, CORS and known limitations
-
-- Every Worker response gets `nosniff`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, a strict `Referrer-Policy`, HSTS and a CSP (self plus Google Fonts). Static assets get the same headers from `public/_headers`.
-- No CORS headers are sent. State-changing `/api/*` requests with a foreign `Origin` get 403. Add trusted origins with the `ALLOWED_ORIGINS` var (comma separated).
-- The frontend is split into lazy chunks (`WorkspaceView`, react vendor), so the build no longer warns about a 500 kB chunk.
-- Known limitation: the admin token is a shared secret kept in `sessionStorage`. Signed, expiring sessions (per-user login) are not implemented.
-- Known limitation: without the optional rate limit bindings the limiter is best effort.
+- **Keep credentials server-side.** Store API keys and webhook URLs as Worker secrets, not client-side values or checked-in files.
+- **Protect credential-backed actions.** E2B, Neon, GitHub, Linear, Slack, Discord, and custom probes require `ADMIN_TOKEN` when credentials are configured. Without it, those routes fail closed.
+- **Restrict GitHub access.** Set `GITHUB_ALLOWED_REPOS`; the app refuses GitHub dispatch when the allowlist is empty.
+- **Treat D1 client IDs as partitioning, not authentication.** Browser rows are scoped by `x-chimera-client`, which is not a user identity. Use Cloudflare Access or add user authentication if stored data must be private.
+- **Know what probes target.** Without `PROBE_BASE_URL`, endpoint probes call the repository's built-in demo handlers. A custom target receives fixed POST requests and requires the admin token.
+- **AI requests leave the Worker.** Prompts are sent to OpenRouter when configured, then Gemini on fallback. Review each provider's data handling and billing settings.
+- **Third-party API clients have limited live validation.** The E2B and Neon clients have been exercised with mocked responses, not against the live APIs.
+- **Rate limiting is best effort without atomic bindings.** KV/memory fallback limits are not globally atomic. The optional `ratelimits` block in `wrangler.jsonc` can enable Cloudflare's atomic limit bindings.
+- **Neon is optional.** D1 remains the app's primary data store. The Neon integration manages isolated branches only.
 
 ## License
 
-Released under the [MIT License](./LICENSE).
+Released under the [MIT License](LICENSE).
