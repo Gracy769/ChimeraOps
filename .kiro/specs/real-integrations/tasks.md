@@ -6,12 +6,12 @@ Mapped to the task plan features. Check items off as they land.
 - [ ] `IntegrationResult` type and shared helpers
 
 ## FEAT-004 Delivery integrations
-- [ ] GitHub PR creation via REST (`src/integrations/github.ts`) with tests
-- [ ] Linear issue creation via GraphQL with tests
-- [ ] Slack and Discord delivery with env or request webhook, with tests
-- [ ] Rewrite `POST /api/apps/dispatch` to return `IntegrationResult`
-- [ ] `GET /api/integrations/status`
-- [ ] Update `AppsHubView.tsx` to show Live, Degraded, Error from real responses
+- [x] GitHub PR creation via REST (`worker/integrations/github.ts`) with tests
+- [x] Linear issue creation via GraphQL with tests
+- [x] Slack and Discord delivery with env or request webhook, with tests
+- [x] Rewrite `POST /api/apps/dispatch` to return `IntegrationResult`
+- [x] `GET /api/integrations/status`
+- [x] Update `AppsHubView.tsx` to show Live, Degraded, Error from real responses
 
 ## FEAT-005 Runtime integrations
 - [ ] Semantic cache (KV, optional Vectorize) with tests

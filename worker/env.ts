@@ -19,6 +19,11 @@ export interface Env {
   DEMO_MODE?: string;
   RATE_LIMIT_PER_MIN?: string;
   GITHUB_TOKEN?: string;
+  /** Optional comma separated "owner/repo" allowlist for PR creation. */
+  GITHUB_ALLOWED_REPOS?: string;
+  LINEAR_API_KEY?: string;
+  SLACK_WEBHOOK_URL?: string;
+  DISCORD_WEBHOOK_URL?: string;
   /** KV namespace used for the rate limiter and the Hermes marketplace cache. Optional. */
   KV?: KVLike;
   /** D1 database binding (reserved for persistence features). Optional. */
