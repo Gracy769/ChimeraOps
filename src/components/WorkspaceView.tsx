@@ -944,7 +944,7 @@ export function WorkspaceView({
               id="workspace-chat-input"
               ariaLabel="Ask the Chimera Orchestrator to build, debug, or answer anything"
               value={followUp}
-              placeholder='Ask anything ("hi", attach files via +, summon @skill_bot or @common_people)...'
+              placeholder="Ask the swarm anything..."
               rows={2}
               compact
               isThinking={isThinking}
