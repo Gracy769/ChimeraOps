@@ -1,6 +1,6 @@
 # War Room Flow: Requirements (implemented)
 
-Source: `src/warroom/taskRouter.ts`, `personaCatalog.ts`, `contextOptimizer.ts`, `warRoomEngine.ts`, and the `/api/warroom/*` routes in `server.ts`.
+Source: `src/warroom/taskRouter.ts`, `personaCatalog.ts`, `contextOptimizer.ts`, `warRoomEngine.ts`, and the `/api/warroom/*` routes in `worker/routes/warroom.ts`.
 
 1. WHEN a prompt is submitted to `POST /api/warroom/execute-stream`, THE SYSTEM SHALL respond with `Content-Type: text/event-stream` and emit named SSE events.
 2. WHEN the prompt is empty after trimming, THE SYSTEM SHALL emit an `error` event and end the stream.

@@ -1,11 +1,11 @@
 # War Room Flow: Design
 
 ## Architecture
-The React client (`src/App.tsx`) posts the prompt and reads the SSE stream. `server.ts` orchestrates: router, planner, specialists, synthesis. Pure logic is imported from `src/warroom/`.
+The React client (`src/App.tsx`) posts the prompt and reads the SSE stream. `worker/lib/execute.ts` orchestrates (hosted by `worker/app.ts`): router, planner, specialists, synthesis. Pure logic is imported from `src/warroom/`.
 
 ```mermaid
 flowchart LR
-  UI[React App] -->|POST execute-stream| API[server.ts]
+  UI[React App] -->|POST execute-stream| API[worker/app.ts]
   API --> R[taskRouter: classify]
   R -->|fast lane| F[single node]
   R -->|swarm| M[manager decomposition]
