@@ -20,12 +20,7 @@
 
 ## Live Video Walkthrough
 
-<!-- Add your video, GIF, or GitHub video attachment here. -->
-<br />
-<br />
-<br />
-<br />
-<br />
+https://github.com/user-attachments/assets/489eea81-c10e-45e5-9970-719cac1f689e
 
 ---
 
