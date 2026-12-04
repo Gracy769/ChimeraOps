@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { AppEnv } from './env.ts';
 import apps from './routes/apps.ts';
 import health from './routes/health.ts';
@@ -10,14 +11,14 @@ import warroom from './routes/warroom.ts';
 export function createApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  app.use('/api/*', async (c, next) => {
-    // Cap request bodies at 1 MB, matching the previous Express limit.
-    const declared = Number(c.req.header('content-length') ?? 0);
-    if (declared > 1_000_000) {
-      return c.json({ error: 'Request body too large (1 MB max).' }, 413);
-    }
-    await next();
-  });
+  // Cap request bodies at 1 MB, enforced on the streamed length (not only Content-Length).
+  app.use(
+    '/api/*',
+    bodyLimit({
+      maxSize: 1_000_000,
+      onError: (c) => c.json({ error: 'Request body too large (1 MB max).' }, 413),
+    })
+  );
 
   app.route('/', health);
   app.route('/', hermes);

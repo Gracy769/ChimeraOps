@@ -8,7 +8,8 @@ import { createNeonBranch, deleteNeonBranch } from '../integrations/neon.ts';
 import { runInE2bSandbox, type SandboxLanguage } from '../integrations/e2b.ts';
 import { isDemoModeEnabled } from '../lib/gemini.ts';
 import { readBody } from '../lib/http.ts';
-import { rateLimitMiddleware } from '../lib/rateLimit.ts';
+import { requireAdminWhenConfigured } from '../lib/auth.ts';
+import { rateLimitMiddleware, sensitiveRateLimitMiddleware } from '../lib/rateLimit.ts';
 import * as db from '../services/db.ts';
 import { SemanticCache } from '../services/semanticCache.ts';
 import demoTarget from './demoTarget.ts';
@@ -34,6 +35,7 @@ app.get('/api/runtime/status', (c) => {
       configured: Boolean(env.NEON_API_KEY && env.NEON_PROJECT_ID),
       secret: 'NEON_API_KEY, NEON_PROJECT_ID',
     },
+    admin: { configured: Boolean(env.ADMIN_TOKEN?.trim()), header: 'x-admin-token' },
     probes: { target: env.PROBE_BASE_URL ? 'custom' : 'self-hosted-demo' },
   });
 });
@@ -50,7 +52,10 @@ app.get('/api/cache/stats', async (c) => {
   });
 });
 
-app.post('/api/sandbox/run', rateLimitMiddleware, async (c) => {
+const e2bGate = requireAdminWhenConfigured((env) => Boolean(env.E2B_API_KEY));
+const neonGate = requireAdminWhenConfigured((env) => Boolean(env.NEON_API_KEY && env.NEON_PROJECT_ID));
+
+app.post('/api/sandbox/run', sensitiveRateLimitMiddleware, e2bGate, async (c) => {
   const body = await readBody(c);
   const code = typeof body.code === 'string' ? body.code : '';
   if (!code.trim() || code.length > 10_000) {
@@ -66,7 +71,7 @@ app.post('/api/sandbox/run', rateLimitMiddleware, async (c) => {
   return c.json(result, result.status === 'failed' ? 502 : 200);
 });
 
-app.post('/api/db/branch', rateLimitMiddleware, async (c) => {
+app.post('/api/db/branch', sensitiveRateLimitMiddleware, neonGate, async (c) => {
   const body = await readBody(c);
   const result = await createNeonBranch(
     { apiKey: c.env?.NEON_API_KEY, projectId: c.env?.NEON_PROJECT_ID },
@@ -79,7 +84,7 @@ app.post('/api/db/branch', rateLimitMiddleware, async (c) => {
   return c.json(result, result.status === 'failed' ? 502 : 200);
 });
 
-app.delete('/api/db/branch/:id', rateLimitMiddleware, async (c) => {
+app.delete('/api/db/branch/:id', sensitiveRateLimitMiddleware, neonGate, async (c) => {
   const result = await deleteNeonBranch(
     { apiKey: c.env?.NEON_API_KEY, projectId: c.env?.NEON_PROJECT_ID },
     c.req.param('id'),

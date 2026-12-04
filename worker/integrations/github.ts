@@ -13,7 +13,7 @@ const REPO_RE = /^([A-Za-z0-9](?:[A-Za-z0-9-]{0,38}))\/([A-Za-z0-9._-]{1,100})$/
 
 export interface GithubConfig {
   token?: string;
-  /** Optional comma separated allowlist of "owner/repo" values. */
+  /** Comma separated allowlist of "owner/repo" values. Required: empty refuses every repo. */
   allowedRepos?: string;
 }
 
@@ -46,7 +46,14 @@ export async function createGithubPullRequest(
     .split(',')
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
-  if (allow.length > 0 && !allow.includes(`${owner}/${repo}`.toLowerCase())) {
+  if (allow.length === 0) {
+    return notConfigured(
+      'github',
+      'GITHUB_ALLOWED_REPOS',
+      'GitHub PR creation fails closed until a comma separated owner/repo allowlist is set.'
+    );
+  }
+  if (!allow.includes(`${owner}/${repo}`.toLowerCase())) {
     return failed('github', `Repository ${owner}/${repo} is not in GITHUB_ALLOWED_REPOS.`);
   }
 

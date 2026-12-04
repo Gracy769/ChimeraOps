@@ -28,6 +28,8 @@ import {
 } from '../warroom/incidents';
 import { PERSONA_BY_ID, PERSONA_ROSTER } from '../warroom/personaCatalog';
 import type { WarRoomState } from '../warroom/types';
+import { adminFailureMessage, adminHeaders } from '../runtime/adminToken';
+import { AdminTokenField } from './AdminTokenField';
 import { ArchitectureView } from './ArchitectureView';
 
 interface AppsHubViewProps {
@@ -193,7 +195,7 @@ export function AppsHubView({
     try {
       const response = await fetch('/api/apps/dispatch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminHeaders() },
         body: JSON.stringify({
           provider,
           target: acct.target,
@@ -206,6 +208,8 @@ export function AppsHubView({
       const data = (await response.json()) as DispatchReceipt & {
         error?: string;
       };
+      const authMessage = adminFailureMessage(data);
+      if (authMessage) throw new Error(authMessage);
       if (!data.status) {
         throw new Error(data.error || `Failed to post to ${provider}`);
       }
@@ -438,6 +442,10 @@ export function AppsHubView({
               </div>
             );
           })}
+        </div>
+
+        <div className="mb-3">
+          <AdminTokenField />
         </div>
 
         {/* LIVE DISPATCH RECEIPTS LOG (Shows immediate proof when user posts to GitHub/Slack/Discord/Linear) */}

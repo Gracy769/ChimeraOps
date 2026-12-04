@@ -12,6 +12,6 @@
 10. THE SYSTEM SHALL keep local development working through `npm run dev` or `wrangler dev`.
 
 ## Secrets and bindings
-Secrets: `GEMINI_API_KEY`, `GITHUB_TOKEN`, `LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `E2B_API_KEY`, `NEON_API_KEY`, `NEON_PROJECT_ID`.
+Secrets: `GEMINI_API_KEY`, `ADMIN_TOKEN`, `GITHUB_ALLOWED_REPOS`, `GITHUB_TOKEN`, `LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `E2B_API_KEY`, `NEON_API_KEY`, `NEON_PROJECT_ID`.
 Vars: `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `RATE_LIMIT_PER_MIN`, `DEMO_MODE`.
 Bindings: `ASSETS`, `CACHE` (KV), `DB` (D1), optional `VECTORS` (Vectorize), optional `AI`, `RATE_LIMITER` (Durable Object, optional).

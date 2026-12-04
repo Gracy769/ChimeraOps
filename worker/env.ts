@@ -30,8 +30,12 @@ export interface Env {
   GEMINI_FALLBACK_MODEL?: string;
   DEMO_MODE?: string;
   RATE_LIMIT_PER_MIN?: string;
+  /** Shared secret required (header x-admin-token or Bearer) by routes that spend credentials. */
+  ADMIN_TOKEN?: string;
+  /** Per-IP limit per minute for sandbox, Neon and dispatch routes. Default 5. */
+  SENSITIVE_RATE_LIMIT_PER_MIN?: string;
   GITHUB_TOKEN?: string;
-  /** Optional comma separated "owner/repo" allowlist for PR creation. */
+  /** Comma separated "owner/repo" allowlist for PR creation. Required: empty means GitHub is refused. */
   GITHUB_ALLOWED_REPOS?: string;
   LINEAR_API_KEY?: string;
   SLACK_WEBHOOK_URL?: string;
@@ -56,6 +60,10 @@ export const RATE_LIMIT_WINDOW_MS = 60_000;
 
 export function getRateLimitMax(env: Env): number {
   return Math.max(5, Number(env.RATE_LIMIT_PER_MIN) || 25);
+}
+
+export function getSensitiveRateLimitMax(env: Env): number {
+  return Math.max(1, Number(env.SENSITIVE_RATE_LIMIT_PER_MIN) || 5);
 }
 
 export function getPrimaryModel(env: Env): string {

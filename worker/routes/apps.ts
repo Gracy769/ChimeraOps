@@ -1,16 +1,24 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env.ts';
-import { dispatchIntegration, integrationStatus, PROVIDERS } from '../integrations/index.ts';
+import {
+  dispatchIntegration,
+  dispatchUsesCredentials,
+  integrationStatus,
+  PROVIDERS,
+} from '../integrations/index.ts';
 import type { IntegrationProvider } from '../integrations/types.ts';
 import { readBody } from '../lib/http.ts';
-import { rateLimitMiddleware } from '../lib/rateLimit.ts';
+import { adminDenied } from '../lib/auth.ts';
+import { sensitiveRateLimitMiddleware } from '../lib/rateLimit.ts';
 import { saveDispatchReceipt } from '../services/db.ts';
 
 const app = new Hono<AppEnv>();
 
-app.get('/api/integrations/status', (c) => c.json(integrationStatus(c.env ?? {})));
+app.get('/api/integrations/status', (c) =>
+  c.json({ ...integrationStatus(c.env ?? {}), admin: { configured: Boolean(c.env?.ADMIN_TOKEN?.trim()) } })
+);
 
-app.post('/api/apps/dispatch', rateLimitMiddleware, async (c) => {
+app.post('/api/apps/dispatch', sensitiveRateLimitMiddleware, async (c) => {
   const body = await readBody(c);
   const provider = body.provider as IntegrationProvider | undefined;
   const title = typeof body.title === 'string' ? body.title.trim() : '';
@@ -20,6 +28,10 @@ app.post('/api/apps/dispatch', rateLimitMiddleware, async (c) => {
   }
 
   const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  if (dispatchUsesCredentials(provider, c.env ?? {}, str(body.webhookUrl))) {
+    const denied = adminDenied(c);
+    if (denied) return denied;
+  }
   // Resolve fetch at call time so tests can inject a mock via globalThis.fetch.
   const result = await dispatchIntegration(
     provider,

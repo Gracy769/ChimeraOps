@@ -17,7 +17,7 @@ inclusion: always
 - `npm run cf:dev`, `cf:deploy`, `cf:types`: wrangler dev, build and deploy, binding types. Dry run: `npx wrangler deploy --dry-run --outdir <dir>` (needs a writable `XDG_CONFIG_HOME`).
 
 ## Environment variables
-`GEMINI_API_KEY`, `DEMO_MODE`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `PORT`, `RATE_LIMIT_PER_MIN`, `GITHUB_TOKEN`, `GITHUB_ALLOWED_REPOS`, `LINEAR_API_KEY`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `E2B_API_KEY`, `NEON_API_KEY`, `NEON_PROJECT_ID`, `PROBE_BASE_URL`. Bindings: `KV`, `DB` (D1), `ASSETS`. `.env*` and `.dev.vars*` are git-ignored except the `.example` files. On Workers, secrets go through `wrangler secret put`, never in code or `wrangler.jsonc`.
+`GEMINI_API_KEY`, `DEMO_MODE`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `PORT`, `RATE_LIMIT_PER_MIN`, `GITHUB_TOKEN`, `GITHUB_ALLOWED_REPOS` (mandatory for GitHub dispatch), `ADMIN_TOKEN`, `SENSITIVE_RATE_LIMIT_PER_MIN`, `LINEAR_API_KEY`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `E2B_API_KEY`, `NEON_API_KEY`, `NEON_PROJECT_ID`, `PROBE_BASE_URL`. Bindings: `KV`, `DB` (D1), `ASSETS`. `.env*` and `.dev.vars*` are git-ignored except the `.example` files. On Workers, secrets go through `wrangler secret put`, never in code or `wrangler.jsonc`.
 
 ## Testing
 - `node:test` run by `tsx`, files next to the code in `src/warroom/`, `worker/`, `worker/integrations/` and `worker/services/`. D1 is faked with `node:sqlite` running the real migration.
@@ -29,3 +29,5 @@ inclusion: always
 - Prompt length limit `MAX_PROMPT_CHARS = 8000`; per-IP limit `RATE_LIMIT_PER_MIN` (default 25) per 60 s window.
 - SSRF-safe fetching for Hermes skills (`fetchSkillMarkdownWithSafeRedirect`). Keep it when porting.
 - Writing: no em dashes in prose, docs or UI copy.
+
+Auth: sandbox, Neon and dispatch routes require `ADMIN_TOKEN` (`x-admin-token` header) once their integration is configured, and fail closed (403) when it is unset. They also use a separate low rate limit bucket. Neon delete is limited to `chimeraops-*` branches.

@@ -1,10 +1,12 @@
 import { useState } from 'react';
+import { adminFailureMessage, adminHeaders } from '../runtime/adminToken';
 import { clientHeaders, modeFor, useRuntimeStatus } from '../runtime/runtimeStatus';
 import type { EndpointProbeResult, IncidentId } from '../warroom/types';
+import { AdminTokenField } from './AdminTokenField';
 import { RuntimeBadge } from './RuntimeBadge';
 
 interface SandboxResponse {
-  status: 'executed' | 'not_configured' | 'failed';
+  status: 'executed' | 'not_configured' | 'failed' | 'unauthorized' | 'admin_not_configured';
   detail: string;
   stdout?: string;
   stderr?: string;
@@ -14,7 +16,7 @@ interface SandboxResponse {
 }
 
 interface BranchResponse {
-  status: 'created' | 'deleted' | 'not_configured' | 'failed';
+  status: 'created' | 'deleted' | 'not_configured' | 'failed' | 'unauthorized' | 'admin_not_configured';
   detail: string;
   branchId?: string;
   branchName?: string;
@@ -28,7 +30,10 @@ const btn =
 
 async function callJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
-  return (await res.json()) as T;
+  const data = (await res.json()) as T & { status?: string; error?: string; detail?: string };
+  const authMessage = adminFailureMessage(data);
+  // Surface auth failures through the same `detail` line the panels already render.
+  return (authMessage ? { ...data, detail: authMessage } : data) as T;
 }
 
 /**
@@ -64,6 +69,7 @@ export function LiveRuntimePanel({
   };
 
   const json = { 'content-type': 'application/json', ...clientHeaders() };
+  const adminJson = { ...json, ...adminHeaders() };
 
   return (
     <div className="space-y-4" data-testid="live-runtime-panel">
@@ -115,6 +121,8 @@ export function LiveRuntimePanel({
         )}
         {!status && <span className="text-[#9A9A92]">Runtime status unavailable.</span>}
       </div>
+
+      <AdminTokenField />
 
       {error && <p className="text-xs text-[#FCA5A5]">{error}</p>}
 
@@ -190,7 +198,7 @@ export function LiveRuntimePanel({
                 setSandbox(
                   await callJson<SandboxResponse>('/api/sandbox/run', {
                     method: 'POST',
-                    headers: json,
+                    headers: adminJson,
                     body: JSON.stringify({ code, language }),
                   })
                 );
@@ -236,7 +244,7 @@ export function LiveRuntimePanel({
                 setBranch(
                   await callJson<BranchResponse>('/api/db/branch', {
                     method: 'POST',
-                    headers: json,
+                    headers: adminJson,
                     body: JSON.stringify({ name: `chimeraops-${incidentId}-${Date.now()}` }),
                   })
                 );
@@ -255,7 +263,7 @@ export function LiveRuntimePanel({
                   setBranch(
                     await callJson<BranchResponse>(
                       `/api/db/branch/${encodeURIComponent(branch.branchId!)}`,
-                      { method: 'DELETE', headers: clientHeaders() }
+                      { method: 'DELETE', headers: { ...clientHeaders(), ...adminHeaders() } }
                     )
                   );
                 })

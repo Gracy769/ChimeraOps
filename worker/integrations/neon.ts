@@ -33,7 +33,13 @@ function missingConfig(config: { apiKey?: string; projectId?: string }): NeonBra
   };
 }
 
-const safeName = (s: string) => s.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 60) || 'chimeraops-branch';
+/** Every branch this app creates carries this prefix, and only such branches can be deleted. */
+export const NEON_BRANCH_PREFIX = 'chimeraops-';
+
+const safeName = (s: string) => {
+  const clean = s.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 60) || 'branch';
+  return clean.startsWith(NEON_BRANCH_PREFIX) ? clean : `${NEON_BRANCH_PREFIX}${clean}`;
+};
 
 export async function createNeonBranch(
   config: { apiKey?: string; projectId?: string },
@@ -91,10 +97,22 @@ export async function deleteNeonBranch(
   const missing = missingConfig(config);
   if (missing) return missing;
   try {
-    const res = await fetchImpl(
-      `${API}/projects/${encodeURIComponent(config.projectId!)}/branches/${encodeURIComponent(branchId)}`,
-      { method: 'DELETE', headers: { authorization: `Bearer ${config.apiKey}`, accept: 'application/json' } }
-    );
+    const url = `${API}/projects/${encodeURIComponent(config.projectId!)}/branches/${encodeURIComponent(branchId)}`;
+    const headers = { authorization: `Bearer ${config.apiKey}`, accept: 'application/json' };
+    // Look the branch up first so only branches created by this app can be deleted.
+    const lookup = await fetchImpl(url, { method: 'GET', headers });
+    if (!lookup.ok) {
+      return { status: 'failed', provider: 'neon', detail: `Neon branch lookup failed: HTTP ${lookup.status}` };
+    }
+    const found = (await lookup.json()) as { branch?: { name?: string; protected?: boolean } };
+    if (!found.branch?.name?.startsWith(NEON_BRANCH_PREFIX) || found.branch.protected) {
+      return {
+        status: 'failed',
+        provider: 'neon',
+        detail: `Refused: only unprotected branches named ${NEON_BRANCH_PREFIX}* (created by ChimeraOps) can be deleted.`,
+      };
+    }
+    const res = await fetchImpl(url, { method: 'DELETE', headers });
     if (!res.ok) {
       return { status: 'failed', provider: 'neon', detail: `Neon delete branch failed: HTTP ${res.status}` };
     }

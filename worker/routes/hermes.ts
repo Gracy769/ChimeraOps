@@ -4,7 +4,7 @@ import { parseHermesSkillMarkdown, validateSafeSkillUrl } from '../../src/warroo
 import type { HermesSkill } from '../../src/warroom/types.ts';
 import { fetchHermesMarketplaceIndex, fetchSkillMarkdownWithSafeRedirect } from '../lib/hermes.ts';
 import { readBody } from '../lib/http.ts';
-import { rateLimitMiddleware } from '../lib/rateLimit.ts';
+import { checkRateLimit, getClientIp, rateLimitMiddleware } from '../lib/rateLimit.ts';
 
 const app = new Hono<AppEnv>();
 
@@ -15,6 +15,9 @@ app.get('/api/hermes/marketplace', async (c) => {
     const q = String(c.req.query('q') ?? '').trim().toLowerCase();
     const category = String(c.req.query('category') ?? 'all').trim().toLowerCase();
     const forceRefresh = c.req.query('refresh') === '1';
+    if (forceRefresh && !(await checkRateLimit(env ?? {}, getClientIp(c))).allowed) {
+      return c.json({ error: 'Rate limit exceeded for marketplace refresh. Retry shortly.' }, 429);
+    }
 
     const index = await fetchHermesMarketplaceIndex(env, forceRefresh);
     let filtered = index.entries;

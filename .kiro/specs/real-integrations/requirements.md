@@ -13,13 +13,16 @@ Today `POST /api/apps/dispatch` (`server.ts`) only delivers to Slack and Discord
 9. IF a required secret is absent, THEN THE SYSTEM SHALL NOT report success. It SHALL return `status: "degraded"` with a reason naming the missing variable and the dry-run artifact produced.
 10. IF a real call fails, THEN THE SYSTEM SHALL return `status: "error"` with the upstream status and message.
 11. THE SYSTEM SHALL expose `GET /api/integrations/status` listing each integration as `live`-capable or `degraded` without revealing secret values.
-12. THE SYSTEM SHALL use only `fetch` and Web APIs so it runs on Cloudflare Workers.
+12. IF an integration that spends credentials (E2B, Neon, GitHub, Linear, Slack, Discord) is configured, THEN THE SYSTEM SHALL require `ADMIN_TOKEN` in the `x-admin-token` header, SHALL return 403 `admin_not_configured` when `ADMIN_TOKEN` is unset, and 401 `unauthorized` when the token is wrong.
+13. THE SYSTEM SHALL refuse GitHub dispatch unless `GITHUB_ALLOWED_REPOS` is non-empty, and SHALL delete only Neon branches created by this app (`chimeraops-` prefix).
+14. THE SYSTEM SHALL limit sandbox, Neon and dispatch routes with a separate per-IP bucket (`SENSITIVE_RATE_LIMIT_PER_MIN`, default 5).
+15. THE SYSTEM SHALL use only `fetch` and Web APIs so it runs on Cloudflare Workers.
 
 ## Integrations, secrets, degraded behavior
 
 | Integration | Secrets / bindings | Degraded behavior when absent |
 | --- | --- | --- |
-| GitHub PR | `GITHUB_TOKEN` (repo scope), target `owner/repo` in request | Return `gh` CLI commands and a `.patch`, status `degraded` |
+| GitHub PR | `GITHUB_TOKEN` (repo scope), `GITHUB_ALLOWED_REPOS`, `ADMIN_TOKEN`, target `owner/repo` in request | Return `gh` CLI commands and a `.patch`, status `degraded` |
 | Linear issue | `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | Return issue payload preview, status `degraded` |
 | Slack | `SLACK_WEBHOOK_URL` or request webhook | Return message preview, status `degraded` |
 | Discord | `DISCORD_WEBHOOK_URL` or request webhook | Return message preview, status `degraded` |

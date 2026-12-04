@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler } from 'hono';
 import {
   getRateLimitMax,
+  getSensitiveRateLimitMax,
   RATE_LIMIT_WINDOW_MS,
   type AppEnv,
   type Env,
@@ -48,10 +49,11 @@ async function loadTimestamps(
 export async function checkRateLimit(
   env: Env,
   clientIp: string,
-  now = Date.now()
+  now = Date.now(),
+  scope: 'default' | 'sensitive' = 'default'
 ): Promise<{ allowed: boolean; limit: number }> {
-  const limit = getRateLimitMax(env);
-  const key = `rl:${clientIp}`;
+  const limit = scope === 'sensitive' ? getSensitiveRateLimitMax(env) : getRateLimitMax(env);
+  const key = scope === 'sensitive' ? `rls:${clientIp}` : `rl:${clientIp}`;
   const recent = await loadTimestamps(env.KV, key, now - RATE_LIMIT_WINDOW_MS);
 
   if (recent.length >= limit) {
@@ -73,15 +75,21 @@ export async function checkRateLimit(
   return { allowed: true, limit };
 }
 
-export const rateLimitMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  const result = await checkRateLimit(c.env ?? {}, getClientIp(c));
-  if (!result.allowed) {
-    return c.json(
-      {
-        error: `Rate limit exceeded (${result.limit} requests/min). Wait a few seconds and retry.`,
-      },
-      429
-    );
-  }
-  await next();
-};
+function limiter(scope: 'default' | 'sensitive'): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const result = await checkRateLimit(c.env ?? {}, getClientIp(c), Date.now(), scope);
+    if (!result.allowed) {
+      return c.json(
+        {
+          error: `Rate limit exceeded (${result.limit} requests/min). Wait a few seconds and retry.`,
+        },
+        429
+      );
+    }
+    await next();
+  };
+}
+
+export const rateLimitMiddleware: MiddlewareHandler<AppEnv> = limiter('default');
+/** Much lower separate bucket for routes that spend paid or destructive credentials. */
+export const sensitiveRateLimitMiddleware: MiddlewareHandler<AppEnv> = limiter('sensitive');

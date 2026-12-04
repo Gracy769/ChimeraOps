@@ -20,10 +20,15 @@
   "vars": {
     "GEMINI_MODEL": "gemini-2.5-flash",
     "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",
-    "RATE_LIMIT_PER_MIN": "25"
+    "RATE_LIMIT_PER_MIN": "25",
+    "SENSITIVE_RATE_LIMIT_PER_MIN": "5"
     // Optional secrets: E2B_API_KEY, NEON_API_KEY, NEON_PROJECT_ID. Optional var: PROBE_BASE_URL.
+    // ADMIN_TOKEN (secret) gates E2B, Neon and dispatch routes: `npx wrangler secret put ADMIN_TOKEN`.
+    // GITHUB_ALLOWED_REPOS is required for GitHub dispatch (fails closed when empty).
   },
 
+  // WARNING: with kv_namespaces and d1_databases left commented out, the deploy succeeds but runs
+  // without persistence and with per-isolate rate limits. Check /api/runtime/status after deploy.
   // KV: rate limiter, Hermes marketplace cache and the prompt cache. Optional, the Worker falls back to per-isolate
   // memory when it is absent. Create it, then replace the id below:
   //   npx wrangler kv namespace create KV

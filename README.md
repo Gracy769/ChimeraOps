@@ -28,7 +28,12 @@ ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally t
 **Honest caveats**
 
 - The E2B client (REST create/delete plus the envd Connect RPC) and the Neon branch client were written against the public docs and tested only with mocked `fetch`. They have **not** been run against the live APIs. Expect to adjust response parsing on first real use.
-- Public deployments must set `GITHUB_ALLOWED_REPOS` (comma separated `owner/repo`). Otherwise anyone who can reach the URL can open pull requests with your `GITHUB_TOKEN` on any repo it can write to.
+- **Admin token gate.** Routes that spend your credentials (`POST /api/sandbox/run`, `POST /api/db/branch`, `DELETE /api/db/branch/:id`, `POST /api/apps/dispatch`) require the secret `ADMIN_TOKEN`, sent as the `x-admin-token` header (or `Authorization: Bearer`). The UI has an "Admin token" field that keeps it in `sessionStorage` for the tab. When the integration itself is unconfigured the route answers `not_configured` and needs no token. When the integration is configured but `ADMIN_TOKEN` is unset, the route fails closed with `403 admin_not_configured`. A wrong or missing token gives `401 unauthorized`. For a public demo: set `ADMIN_TOKEN`, enter it once before recording, and visitors who do not know it can still use everything else (recorded replay, live probes, Hermes).
+- `GITHUB_ALLOWED_REPOS` (comma separated `owner/repo`) is mandatory for GitHub dispatch. With `GITHUB_TOKEN` set and no allowlist, dispatch returns `not_configured`.
+- Sandbox, Neon and dispatch routes use their own per-IP bucket (`SENSITIVE_RATE_LIMIT_PER_MIN`, default 5). The KV based limiter is best effort (eventually consistent, one KV write per allowed request, and the free tier allows about 1,000 writes per day). For hard guarantees use the Workers Rate Limiting binding or Cloudflare Access.
+- Neon deletion only works on branches named `chimeraops-*` that are not protected. The app prefixes every branch it creates.
+- Without the `KV` and `D1` bindings uncommented in `wrangler.jsonc`, `npm run cf:deploy` still succeeds but runs with per-isolate rate limits, memory-only cache and no server persistence. Check `GET /api/runtime/status` first after every deploy: `d1.configured` and `cache.persistent` must be `true`.
+- Probes without `PROBE_BASE_URL` hit demo handlers written in this repo, not a customer system. The UI labels this `demo target`.
 - D1 rows are scoped by an `x-chimera-client` id sent by the browser. This is not authentication. Put Cloudflare Access in front of the Worker if the data matters.
 - The SSE stream has no heartbeat frames yet.
 
@@ -76,7 +81,8 @@ npx wrangler d1 migrations apply chimeraops --remote
 ```bash
 npx wrangler secret put GEMINI_API_KEY          # required for live mode
 npx wrangler secret put GITHUB_TOKEN
-npx wrangler secret put GITHUB_ALLOWED_REPOS    # required for public deployments with GITHUB_TOKEN
+npx wrangler secret put GITHUB_ALLOWED_REPOS    # required for GitHub dispatch (fails closed without it)
+npx wrangler secret put ADMIN_TOKEN             # required to use E2B, Neon and dispatch (fails closed without it)
 npx wrangler secret put LINEAR_API_KEY
 npx wrangler secret put SLACK_WEBHOOK_URL
 npx wrangler secret put DISCORD_WEBHOOK_URL
@@ -109,7 +115,9 @@ Set non-secret vars in `wrangler.jsonc` `vars`, secrets with `wrangler secret pu
 | `DEMO_MODE` | var | No | Set `true` to force recorded replay even with a key |
 | `RATE_LIMIT_PER_MIN` | var | No | `25` per IP (minimum 5) |
 | `GITHUB_TOKEN` | secret | No | GitHub dispatch returns `not_configured` |
-| `GITHUB_ALLOWED_REPOS` | var/secret | Public deployments | No repo restriction (unsafe if public) |
+| `GITHUB_ALLOWED_REPOS` | var/secret | With `GITHUB_TOKEN` | GitHub dispatch returns `not_configured` (fails closed) |
+| `ADMIN_TOKEN` | secret | With any of E2B, Neon, GitHub, Linear, Slack, Discord | Those routes return `403 admin_not_configured` |
+| `SENSITIVE_RATE_LIMIT_PER_MIN` | var | No | `5` per IP (minimum 1) for sandbox, Neon and dispatch |
 | `LINEAR_API_KEY` | secret | No | Linear dispatch returns `not_configured` |
 | `SLACK_WEBHOOK_URL` | secret | No | Needs a URL per request, else `not_configured` |
 | `DISCORD_WEBHOOK_URL` | secret | No | Needs a URL per request, else `not_configured` |

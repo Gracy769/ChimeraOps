@@ -107,7 +107,7 @@ test('Neon creates a branch and redacts the password', async () => {
   let seen: { url: string; body: any; auth: string } | null = null;
   const res = await createNeonBranch(
     { apiKey: 'nk', projectId: 'proj-1' },
-    { name: 'inc 0304/fix', parentId: 'br-main' },
+    { name: 'chimeraops-inc 0304/fix', parentId: 'br-main' },
     async (url, init) => {
       seen = {
         url,
@@ -115,7 +115,7 @@ test('Neon creates a branch and redacts the password', async () => {
         auth: (init?.headers as Record<string, string>).authorization,
       };
       return json({
-        branch: { id: 'br-new', name: 'inc-0304-fix', parent_id: 'br-main' },
+        branch: { id: 'br-new', name: 'chimeraops-inc-0304-fix', parent_id: 'br-main' },
         endpoints: [{ host: 'ep-1.neon.tech' }],
         connection_uris: [{ connection_uri: 'postgres://user:s3cret@ep-1.neon.tech/db' }],
       });
@@ -129,17 +129,39 @@ test('Neon creates a branch and redacts the password', async () => {
   assert.equal(seen!.url, 'https://console.neon.tech/api/v2/projects/proj-1/branches');
   assert.equal(seen!.auth, 'Bearer nk');
   assert.equal(seen!.body.branch.parent_id, 'br-main');
-  assert.equal(seen!.body.branch.name, 'inc-0304-fix');
+  assert.equal(seen!.body.branch.name, 'chimeraops-inc-0304-fix');
 });
 
-test('Neon deletes a branch and reports API failures', async () => {
-  const ok = await deleteNeonBranch({ apiKey: 'k', projectId: 'p' }, 'br-1', async (url, init) => {
-    assert.equal(init?.method, 'DELETE');
+test('Neon prefixes every branch name it creates', async () => {
+  let name = '';
+  await createNeonBranch({ apiKey: 'k', projectId: 'p' }, { name: 'prod' }, async (_u, init) => {
+    name = JSON.parse(String(init?.body)).branch.name;
+    return json({ branch: { id: 'br-x' } });
+  });
+  assert.equal(name, 'chimeraops-prod');
+});
+
+test('Neon deletes only app-created branches and reports API failures', async () => {
+  const cfg = { apiKey: 'k', projectId: 'p' };
+  const methods: string[] = [];
+  const ok = await deleteNeonBranch(cfg, 'br-1', async (url, init) => {
+    methods.push(String(init?.method));
     assert.match(url, /\/projects\/p\/branches\/br-1$/);
-    return json({});
+    return json({ branch: { name: 'chimeraops-a' } });
   });
   assert.equal(ok.status, 'deleted');
-  const bad = await deleteNeonBranch({ apiKey: 'k', projectId: 'p' }, 'br-1', async () => json({}, 404));
+  assert.deepEqual(methods, ['GET', 'DELETE']);
+
+  const foreign: string[] = [];
+  const refused = await deleteNeonBranch(cfg, 'br-main', async (_u, init) => {
+    foreign.push(String(init?.method));
+    return json({ branch: { name: 'production' } });
+  });
+  assert.equal(refused.status, 'failed');
+  assert.match(refused.detail, /Refused/);
+  assert.deepEqual(foreign, ['GET']);
+
+  const bad = await deleteNeonBranch(cfg, 'br-1', async () => json({}, 404));
   assert.equal(bad.status, 'failed');
 });
 

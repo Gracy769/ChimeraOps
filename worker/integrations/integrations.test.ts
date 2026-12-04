@@ -61,7 +61,7 @@ test('github: issues the expected REST sequence and returns html_url', async () 
     if (c.url.endsWith('/pulls')) return json({ html_url: 'https://github.com/acme/web/pull/7', number: 7 }, 201);
     return json({}, 404);
   });
-  const r = await createGithubPullRequest({ token: 'ghp_secret' }, input, fn, () => 1000);
+  const r = await createGithubPullRequest({ token: 'ghp_secret', allowedRepos: 'acme/web' }, input, fn, () => 1000);
   assert.equal(r.status, 'delivered');
   assert.equal(r.externalUrl, 'https://github.com/acme/web/pull/7');
   assert.deepEqual(
@@ -85,15 +85,23 @@ test('github: issues the expected REST sequence and returns html_url', async () 
 
 test('github: maps API errors to failed without leaking the token', async () => {
   const { fn } = mockFetch(() => new Response('Bad credentials', { status: 401 }));
-  const r = await createGithubPullRequest({ token: 'ghp_secret' }, input, fn);
+  const r = await createGithubPullRequest({ token: 'ghp_secret', allowedRepos: 'acme/web' }, input, fn);
   assert.equal(r.status, 'failed');
   assert.match(r.detail, /401/);
   assert.ok(!r.detail.includes('ghp_secret'));
 });
 
+test('github: fails closed without GITHUB_ALLOWED_REPOS', async () => {
+  const { fn, calls } = mockFetch(() => json({}));
+  const r = await createGithubPullRequest({ token: 't' }, input, fn);
+  assert.equal(r.status, 'not_configured');
+  assert.equal(r.missing, 'GITHUB_ALLOWED_REPOS');
+  assert.equal(calls.length, 0);
+});
+
 test('github: rejects bad target and repos outside the allowlist before any call', async () => {
   const { fn, calls } = mockFetch(() => json({}));
-  assert.equal((await createGithubPullRequest({ token: 't' }, { ...input, target: 'nope' }, fn)).status, 'failed');
+  assert.equal((await createGithubPullRequest({ token: 't', allowedRepos: 'acme/web' }, { ...input, target: 'nope' }, fn)).status, 'failed');
   const r = await createGithubPullRequest({ token: 't', allowedRepos: 'other/repo' }, input, fn);
   assert.equal(r.status, 'failed');
   assert.equal(calls.length, 0);
@@ -174,7 +182,7 @@ test('webhook: not_configured, delivered, failed and rejected', async () => {
 });
 
 test('GET /api/integrations/status returns booleans only', async () => {
-  const res = await createApp().request('/api/integrations/status', {}, { GITHUB_TOKEN: 'ghp_secret', SLACK_WEBHOOK_URL: 'https://hooks.slack.com/services/x' });
+  const res = await createApp().request('/api/integrations/status', {}, { GITHUB_TOKEN: 'ghp_secret', GITHUB_ALLOWED_REPOS: 'acme/web', SLACK_WEBHOOK_URL: 'https://hooks.slack.com/services/x' });
   const text = await res.text();
   assert.ok(!text.includes('ghp_secret'));
   assert.ok(!text.includes('hooks.slack.com'));
@@ -190,7 +198,7 @@ test('POST /api/apps/dispatch returns typed receipts', async () => {
   const post = (body: unknown, env: object) =>
     app.request(
       '/api/apps/dispatch',
-      { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9' }, body: JSON.stringify(body) },
+      { method: 'POST', headers: { 'content-type': 'application/json', 'cf-connecting-ip': '9.9.9.9', 'x-admin-token': 'adm' }, body: JSON.stringify(body) },
       env
     );
 
@@ -206,11 +214,11 @@ test('POST /api/apps/dispatch returns typed receipts', async () => {
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('nope', { status: 500 })) as typeof fetch;
   try {
-    const res = await post({ provider: 'slack', title: 't', webhookUrl: 'https://hooks.slack.com/services/a/b/c' }, {});
+    const res = await post({ provider: 'slack', title: 't', webhookUrl: 'https://hooks.slack.com/services/a/b/c' }, { ADMIN_TOKEN: 'adm' });
     assert.equal(res.status, 502);
     assert.equal(((await res.json()) as any).status, 'failed');
     globalThis.fetch = (async () => new Response('ok', { status: 200 })) as typeof fetch;
-    const ok = (await (await post({ provider: 'slack', title: 't', webhookUrl: 'https://hooks.slack.com/services/a/b/c' }, {})).json()) as any;
+    const ok = (await (await post({ provider: 'slack', title: 't', webhookUrl: 'https://hooks.slack.com/services/a/b/c' }, { ADMIN_TOKEN: 'adm' })).json()) as any;
     assert.equal(ok.status, 'delivered');
   } finally {
     globalThis.fetch = realFetch;

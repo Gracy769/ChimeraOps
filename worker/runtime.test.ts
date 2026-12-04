@@ -154,6 +154,85 @@ test('sandbox and branch routes say not configured instead of faking success', a
   assert.equal((await post(app, '/api/sandbox/run', {}, {})).status, 400);
 });
 
+const configured: Env = { E2B_API_KEY: 'e', NEON_API_KEY: 'n', NEON_PROJECT_ID: 'p', GITHUB_TOKEN: 't', GITHUB_ALLOWED_REPOS: 'a/b' };
+
+test('credential routes fail closed when ADMIN_TOKEN is unset', async () => {
+  const app = createApp();
+  for (const [path, body] of [
+    ['/api/sandbox/run', { code: 'echo hi' }],
+    ['/api/db/branch', { name: 'x' }],
+    ['/api/apps/dispatch', { provider: 'github', title: 't', target: 'a/b' }],
+  ] as const) {
+    const res = await post(app, path, body, configured, { 'x-admin-token': 'anything' });
+    assert.equal(res.status, 403, path);
+    assert.equal(((await res.json()) as any).status, 'admin_not_configured');
+  }
+});
+
+test('credential routes reject missing or wrong tokens and accept the right one', async () => {
+  const env: Env = { ...configured, ADMIN_TOKEN: 'secret-token' };
+  const app = createApp();
+  const none = await post(app, '/api/sandbox/run', { code: 'echo hi' }, env);
+  assert.equal(none.status, 401);
+  assert.equal(((await none.json()) as any).status, 'unauthorized');
+  assert.equal((await post(app, '/api/db/branch', {}, env, { 'x-admin-token': 'nope' })).status, 401);
+  assert.equal((await post(app, '/api/apps/dispatch', { provider: 'linear', title: 't' }, { ...env, LINEAR_API_KEY: 'l' })).status, 401);
+
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('{}', { status: 500 })) as typeof fetch;
+  try {
+    const bearer = await post(app, '/api/db/branch', {}, env, { authorization: 'Bearer secret-token' });
+    assert.notEqual(bearer.status, 401);
+    assert.notEqual(bearer.status, 403);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('sensitive routes use a separate, lower rate limit', async () => {
+  const env: Env = { ...configured, ADMIN_TOKEN: 't', SENSITIVE_RATE_LIMIT_PER_MIN: '2' };
+  const app = createApp();
+  const ip = { 'cf-connecting-ip': '7.7.7.7', 'x-admin-token': 't' };
+  const codes: number[] = [];
+  for (let i = 0; i < 3; i++) codes.push((await post(app, '/api/sandbox/run', {}, env, ip)).status);
+  assert.deepEqual(codes, [400, 400, 429]);
+  // The default bucket for other routes is unaffected.
+  assert.equal((await post(app, '/api/probe', { incidentId: 'nope' }, env, ip)).status, 400);
+});
+
+test('request bodies over 1 MB are rejected even without Content-Length', async () => {
+  const big = JSON.stringify({ code: 'x'.repeat(1_100_000) });
+  const stream = new ReadableStream({
+    start(ctl) {
+      ctl.enqueue(new TextEncoder().encode(big));
+      ctl.close();
+    },
+  });
+  const res = await createApp().request(
+    '/api/sandbox/run',
+    { method: 'POST', body: stream, headers: { 'content-type': 'application/json', 'transfer-encoding': 'chunked' }, duplex: 'half' } as RequestInit,
+    {}
+  );
+  assert.equal(res.status, 413);
+});
+
+test('hermes marketplace refresh is rate limited', async () => {
+  const app = createApp();
+  const env: Env = { RATE_LIMIT_PER_MIN: '5' };
+  const codes: number[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('[]', { status: 500 })) as typeof fetch;
+  try {
+    for (let i = 0; i < 7; i++) {
+      const res = await app.request('/api/hermes/marketplace?refresh=1', { headers: { 'cf-connecting-ip': '6.6.6.6' } }, env);
+      codes.push(res.status);
+    }
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  assert.ok(codes.includes(429));
+});
+
 test('runtime status reports honest modes', async () => {
   const off = (await (await createApp().request('/api/runtime/status', {}, {})).json()) as any;
   assert.equal(off.gemini.mode, 'recorded_replay');

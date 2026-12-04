@@ -31,9 +31,30 @@ export function dispatchIntegration(
 /** Booleans only: which secrets are present. Never returns values. */
 export function integrationStatus(env: Env) {
   return {
-    github: { configured: Boolean(env.GITHUB_TOKEN), secret: 'GITHUB_TOKEN' },
+    github: {
+      configured: Boolean(env.GITHUB_TOKEN && env.GITHUB_ALLOWED_REPOS?.trim()),
+      secret: 'GITHUB_TOKEN, GITHUB_ALLOWED_REPOS',
+    },
     linear: { configured: Boolean(env.LINEAR_API_KEY), secret: 'LINEAR_API_KEY' },
     slack: { configured: Boolean(env.SLACK_WEBHOOK_URL), secret: 'SLACK_WEBHOOK_URL' },
     discord: { configured: Boolean(env.DISCORD_WEBHOOK_URL), secret: 'DISCORD_WEBHOOK_URL' },
   };
+}
+
+/** True when dispatching would use a server credential or webhook, so it needs the admin token. */
+export function dispatchUsesCredentials(
+  provider: IntegrationProvider,
+  env: Env,
+  webhookUrl?: string
+): boolean {
+  switch (provider) {
+    case 'github':
+      return Boolean(env.GITHUB_TOKEN);
+    case 'linear':
+      return Boolean(env.LINEAR_API_KEY);
+    case 'slack':
+      return Boolean(env.SLACK_WEBHOOK_URL || webhookUrl?.trim());
+    case 'discord':
+      return Boolean(env.DISCORD_WEBHOOK_URL || webhookUrl?.trim());
+  }
 }
