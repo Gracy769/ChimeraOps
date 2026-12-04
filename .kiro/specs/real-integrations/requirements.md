@@ -1,11 +1,11 @@
-# Real Integrations: Requirements (forward-looking)
+# Real Integrations: Requirements
 
-Today `POST /api/apps/dispatch` (`server.ts`) only delivers to Slack and Discord when the user pastes a webhook URL. GitHub and Linear are dry runs, and the Redis cache, Neon branch and E2B sandbox in `OrchestratorSchematic.tsx` and `WorkspaceView.tsx` are browser simulations. This spec replaces them with real calls.
+This spec replaced the former dry runs and browser simulations (GitHub, Linear, cache, Neon, E2B in `OrchestratorSchematic.tsx` and `WorkspaceView.tsx`) with real calls from `worker/`.
 
-1. WHEN provider is `github` and `GITHUB_TOKEN` is set, THE SYSTEM SHALL create a branch, commit the patch and open a pull request through the GitHub REST API, and SHALL return the PR `html_url`.
+1. WHEN provider is `github` and `GITHUB_TOKEN` is set, THE SYSTEM SHALL create a branch, commit the patch and open a pull request through the GitHub REST API, and SHALL return the PR `html_url`. The commit is a `.chimeraops/patches/<id>.patch` artifact, not an applied diff.
 2. WHEN provider is `linear` and `LINEAR_API_KEY` is set, THE SYSTEM SHALL create an issue through the Linear GraphQL API and return its identifier and URL.
 3. WHEN provider is `slack` or `discord` and a webhook (request or env) is configured, THE SYSTEM SHALL POST to it and return the HTTP status. THE SYSTEM SHALL accept only Slack and Discord webhook hosts.
-4. WHEN a repeated or semantically similar prompt arrives, THE SYSTEM SHALL return a cached deliverable from the semantic cache and label it `cache_hit` with similarity score.
+4. WHEN a repeated or semantically similar prompt arrives, THE SYSTEM SHALL return a cached deliverable from the prompt cache (KV exact match on the normalized request) and emit a `cache_hit` event.
 5. WHEN conversations or deliverables are produced, THE SYSTEM SHALL persist them in D1 and expose list and fetch endpoints.
 6. WHEN verification of generated code is requested and `E2B_API_KEY` is set, THE SYSTEM SHALL run it in an E2B sandbox and return stdout, stderr and exit code.
 7. WHEN a fix rehearsal needs an isolated database and `NEON_API_KEY` is set, THE SYSTEM SHALL create a Neon branch through the Neon API and delete it afterwards.
@@ -23,15 +23,15 @@ Today `POST /api/apps/dispatch` (`server.ts`) only delivers to Slack and Discord
 | Integration | Secrets / bindings | Degraded behavior when absent |
 | --- | --- | --- |
 | GitHub PR | `GITHUB_TOKEN` (repo scope), `GITHUB_ALLOWED_REPOS`, `ADMIN_TOKEN`, target `owner/repo` in request | Return `gh` CLI commands and a `.patch`, status `degraded` |
-| Linear issue | `LINEAR_API_KEY`, `LINEAR_TEAM_ID` | Return issue payload preview, status `degraded` |
+| Linear issue | `LINEAR_API_KEY` (team key optional in request, default first team) | Return issue payload preview, status `degraded` |
 | Slack | `SLACK_WEBHOOK_URL` or request webhook | Return message preview, status `degraded` |
 | Discord | `DISCORD_WEBHOOK_URL` or request webhook | Return message preview, status `degraded` |
-| Semantic cache | KV binding `CACHE`, optional Vectorize `VECTORS`, Workers AI `AI` for embeddings | Exact-hash KV only, or no cache, labeled `cache: off` |
+| Prompt cache | KV binding `KV` | Per-isolate memory cache, `GET /api/cache/stats` reports `persistent: false` |
 | Persistence | D1 binding `DB` | Browser localStorage only (existing behavior) |
 | E2B sandbox | `E2B_API_KEY` | Skip execution, verification checks marked `not_run` |
 | Neon branching | `NEON_API_KEY`, `NEON_PROJECT_ID` | Branch step marked `not_run` |
-| Endpoint probes | none (target URLs from config) | Not applicable, probes are real |
-| Gemini | `GEMINI_API_KEY` | Existing demo mode, labeled recorded |
+| Endpoint probes | optional `PROBE_BASE_URL` (admin token required when set) | Probes the built-in `/api/demo-target/*` endpoints |
+| Gemini | `GEMINI_API_KEY` | Demo mode, labeled `recorded_replay` |
 
 10. WHEN a custom `PROBE_BASE_URL` is configured, THE SYSTEM SHALL require the admin token for `POST /api/probe`, and SHALL reject empty or unknown `endpointIds` with 400.
 11. THE GitHub dispatch SHALL be labeled artifact only: it commits a patch file and SHALL NOT modify source files.

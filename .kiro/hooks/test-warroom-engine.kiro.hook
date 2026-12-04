@@ -1,11 +1,11 @@
 {
   "enabled": true,
   "name": "Test war room engine",
-  "description": "Runs the node:test suites (including property tests) when pure logic in src/warroom or src/integrations changes.",
+  "description": "Runs the node:test suites (including property tests) when pure logic in src/warroom or src/runtime changes.",
   "version": "1",
   "when": {
     "type": "fileEdited",
-    "patterns": ["src/warroom/*.ts", "src/integrations/*.ts"]
+    "patterns": ["src/warroom/*.ts", "src/runtime/*.ts"]
   },
   "then": {
     "type": "runCommand",

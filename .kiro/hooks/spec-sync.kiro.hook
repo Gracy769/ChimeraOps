@@ -5,10 +5,10 @@
   "version": "1",
   "when": {
     "type": "fileEdited",
-    "patterns": ["server.ts", "worker/**/*.ts", "src/integrations/*.ts", "wrangler.jsonc"]
+    "patterns": ["server.ts", "worker/**/*.ts", "src/runtime/*.ts", "migrations/*.sql", "wrangler.jsonc"]
   },
   "then": {
     "type": "askAgent",
-    "prompt": "Routes, integrations or Worker config changed. Compare the changed files with .kiro/steering/structure.md (server.ts routes list), .kiro/specs/war-room-flow, .kiro/specs/real-integrations and .kiro/specs/cloudflare-deploy. Update any requirement, design table or tasks.md checkbox that is now inaccurate. Only check a task off if the code and its tests exist. Do not record work that has not been done. Do not use em dashes."
+    "prompt": "Routes, integrations or Worker config changed. Compare the changed files with .kiro/steering/structure.md (API routes list), .kiro/specs/war-room-flow, .kiro/specs/real-integrations and .kiro/specs/cloudflare-deploy. Update any requirement, design table or tasks.md checkbox that is now inaccurate. Only check a task off if the code and its tests exist. Do not record work that has not been done. Do not use em dashes."
   }
 }

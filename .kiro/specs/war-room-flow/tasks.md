@@ -11,6 +11,9 @@
 - [x] Incident rehearsal state machine with human approval
 - [x] localStorage conversation and work history
 - [x] node:test and property tests for the pure modules
-- [ ] Heartbeat comment frames on long SSE streams (needed on Workers, see `specs/cloudflare-deploy`)
+- [x] Heartbeat comment frames on long SSE streams (`: keep-alive` every 15 s, see `specs/cloudflare-deploy`)
+- [x] Live Gemini failures return 502 and recorded replays carry `mode: "recorded_replay"`
+- [x] Kiroween ghost avatars per persona via `getKiroweenGhostAvatar()` in `src/warroom/incidents.ts` (images in `src/assets/images` and `public/src/assets/images`), used by `OrchestratorSchematic`, `RailSectionViews`, `WorkspaceView`
+- [x] Virtual file tree and night shift briefing stay empty until code has been generated (`src/warroom/fileTreeParser.ts`, tested)
 - [x] Persist conversations and incident runs server side (D1, see `specs/real-integrations`)
 - [x] Real HTTP probes via `POST /api/probe` (sync `executeEndpointProbe` kept as recorded initial state)
