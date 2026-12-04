@@ -10,8 +10,8 @@ ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally t
 
 | Feature | Live when | Without credentials |
 | :--- | :--- | :--- |
-| **War Room swarm** (`POST /api/warroom/execute-stream`, SSE) | `GEMINI_API_KEY` is set | **Recorded**: deterministic replay, badge shows `RECORDED REPLAY` |
-| **12-workflow router** (`src/warroom/taskRouter.ts`) | Always (heuristics, plus Gemini when keyed) | Heuristics only |
+| **War Room swarm** (`POST /api/warroom/execute-stream`, SSE) | `OPENROUTER_API_KEY` or `GEMINI_API_KEY` is set | **Recorded**: deterministic replay, badge shows `RECORDED REPLAY` |
+| **12-workflow router** (`src/warroom/taskRouter.ts`) | Always (heuristics, plus OpenRouter or Gemini when keyed) | Heuristics only |
 | **14-persona roster** (`src/warroom/personaCatalog.ts`) | Always | Same |
 | **Hermes `SKILL.md` marketplace** | Always (SSRF-safe fetch, KV cache if bound) | Bundled fallback index if upstream is unreachable |
 | **Context optimizers** (caveman, headroom, GSD) | Always | Same |
@@ -50,7 +50,7 @@ cp .env.example .env      # all keys are optional
 npm run dev               # http://localhost:3000
 ```
 
-With no `GEMINI_API_KEY` the swarm runs in `RECORDED REPLAY` mode. Set `GEMINI_API_KEY` in `.env` for live runs. For `wrangler dev` use `cp .dev.vars.example .dev.vars` instead and run `npm run cf:dev`.
+With neither AI key set, the swarm runs in `RECORDED REPLAY` mode. OpenRouter is preferred when configured; direct Gemini is the fallback. For local runs, set the keys in `.env` or copy `.dev.vars.example` to `.dev.vars` for `npm run cf:dev`.
 
 ---
 
@@ -58,7 +58,7 @@ With no `GEMINI_API_KEY` the swarm runs in `RECORDED REPLAY` mode. Set `GEMINI_A
 
 Run everything from the repo root.
 
-The production Worker, KV namespace, D1 database, and Neon project are already provisioned for this repository and configured in `wrangler.jsonc`. Do not create duplicate resources. The Neon project ID is a non-secret variable; the app still needs `NEON_API_KEY` before branch operations become live. Primary app persistence remains on D1.
+The production Worker, KV namespace, D1 database, and Neon project are already provisioned for this repository and configured in `wrangler.jsonc`. The app prefers OpenRouter when `OPENROUTER_API_KEY` exists and falls back to direct Gemini. The Neon project ID is a non-secret variable; the app still needs `NEON_API_KEY` before branch operations become live. Primary app persistence remains on D1.
 
 ```bash
 # Install and check the Cloudflare account
@@ -72,7 +72,8 @@ npx wrangler d1 migrations apply chimeraops --remote
 Set any integration secrets you have. Each command prompts for the value; secrets can also be added later. `GITHUB_ALLOWED_REPOS`, `NEON_PROJECT_ID`, and other non-secret settings live in `wrangler.jsonc`.
 
 ```bash
-npx wrangler secret put GEMINI_API_KEY          # required for live mode
+npx wrangler secret put OPENROUTER_API_KEY     # preferred AI provider
+npx wrangler secret put GEMINI_API_KEY          # direct Gemini fallback
 npx wrangler secret put GITHUB_TOKEN
 npx wrangler secret put ADMIN_TOKEN             # required to use E2B, Neon and dispatch (fails closed without it)
 npx wrangler secret put LINEAR_API_KEY
@@ -100,9 +101,11 @@ Set non-secret vars in `wrangler.jsonc` `vars`, secrets with `wrangler secret pu
 
 | Name | Kind | Required | When absent |
 | :--- | :--- | :--- | :--- |
-| `GEMINI_API_KEY` | secret | For live swarm | `RECORDED REPLAY` mode |
-| `GEMINI_MODEL` | var | No | `gemini-2.5-flash` |
-| `GEMINI_FALLBACK_MODEL` | var | No | `gemini-2.5-flash-lite` |
+| `OPENROUTER_API_KEY` | secret | No | Falls back to direct Gemini when configured, otherwise `RECORDED REPLAY` |
+| `OPENROUTER_MODEL` | var | No | `google/gemini-3.8-flash` |
+| `GEMINI_API_KEY` | secret | For fallback AI | `RECORDED REPLAY` mode when OpenRouter is also absent |
+| `GEMINI_MODEL` | var | No | `gemini-3.8-flash` |
+| `GEMINI_FALLBACK_MODEL` | var | No | `gemini-3.5-flash-lite` |
 | `DEMO_MODE` | var | No | Set `true` to force recorded replay even with a key |
 | `RATE_LIMIT_PER_MIN` | var | No | `25` per IP (minimum 5) |
 | `GITHUB_TOKEN` | secret | No | GitHub dispatch returns `not_configured` |

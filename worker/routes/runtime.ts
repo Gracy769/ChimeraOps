@@ -6,7 +6,7 @@ import { executeEndpointProbeLive } from '../../src/warroom/warRoomEngine.ts';
 import type { EndpointId, IncidentId } from '../../src/warroom/types.ts';
 import { createNeonBranch, deleteNeonBranch } from '../integrations/neon.ts';
 import { runInE2bSandbox, type SandboxLanguage } from '../integrations/e2b.ts';
-import { isDemoModeEnabled } from '../lib/gemini.ts';
+import { getAIProvider, isDemoModeEnabled } from '../lib/gemini.ts';
 import { readBody } from '../lib/http.ts';
 import { adminDenied, requireAdminWhenConfigured } from '../lib/auth.ts';
 import {
@@ -37,6 +37,7 @@ function clientId(c: Context<AppEnv>): string | null {
 app.get('/api/runtime/status', (c) => {
   const env = c.env ?? {};
   return c.json({
+    ai: { provider: getAIProvider(env) },
     gemini: { mode: isDemoModeEnabled(env) ? 'recorded_replay' : 'live' },
     cache: { kind: new SemanticCache(env.KV).kind, persistent: Boolean(env.KV) },
     d1: { configured: Boolean(env.DB) },

@@ -3,6 +3,7 @@ import type { AgentMessage, ConversationSummary, IncidentId } from '../warroom/t
 
 /** Mirror of GET /api/runtime/status. Booleans and labels only. */
 export interface RuntimeStatus {
+  ai?: { provider: 'openrouter' | 'gemini' | 'none' };
   gemini: { mode: 'live' | 'recorded_replay' };
   cache: { kind: string; persistent: boolean };
   d1: { configured: boolean };

@@ -129,14 +129,18 @@ export function LiveRuntimePanel({
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
           <div className="flex flex-col justify-between rounded-xl border border-[#252621] bg-[#10110F] p-2.5">
             <div className="flex items-center justify-between text-[11px] text-[#9A9A91]">
-              <span>Gemini</span>
+              <span>AI provider</span>
               <Sparkles className="h-3.5 w-3.5 text-[#B3DF5B]" />
             </div>
             <div className="mt-2">
               {status ? (
                 <RuntimeBadge
                   mode={status.gemini.mode === 'live' ? 'LIVE' : 'RECORDED'}
-                  label={status.gemini.mode === 'live' ? 'LIVE' : 'RECORDED REPLAY'}
+                  label={
+                    status.gemini.mode === 'live'
+                      ? (status.ai?.provider === 'openrouter' ? 'LIVE · OPENROUTER' : 'LIVE · GEMINI')
+                      : 'RECORDED REPLAY'
+                  }
                 />
               ) : (
                 <span className="font-mono text-[10px] text-[#6E6E66]">Checking...</span>

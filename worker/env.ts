@@ -33,6 +33,8 @@ export interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   GEMINI_FALLBACK_MODEL?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
   DEMO_MODE?: string;
   RATE_LIMIT_PER_MIN?: string;
   /** Shared secret required (header x-admin-token or Bearer) by routes that spend credentials. */
@@ -77,9 +79,9 @@ export function getSensitiveRateLimitMax(env: Env): number {
 }
 
 export function getPrimaryModel(env: Env): string {
-  return env.GEMINI_MODEL || 'gemini-2.5-flash';
+  return env.GEMINI_MODEL || 'gemini-3.8-flash';
 }
 
 export function getFallbackModel(env: Env): string {
-  return env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
+  return env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
 }

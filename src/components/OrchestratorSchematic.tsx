@@ -167,8 +167,8 @@ function PanZoomViewport({
           <Zap className="h-3 w-3" />
           <span>
             {runtime?.gemini.mode === 'recorded_replay'
-              ? 'RECORDED REPLAY: no GEMINI_API_KEY'
-              : 'Live: SSE Swarm · Hermes · Optimizers'}
+              ? 'RECORDED REPLAY: no AI API key'
+              : `Live: ${runtime?.ai?.provider === 'openrouter' ? 'OpenRouter' : 'Gemini'} · SSE Swarm · Hermes · Optimizers`}
           </span>
         </span>
         <span className="text-[#495338]">|</span>

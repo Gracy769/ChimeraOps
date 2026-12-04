@@ -1,8 +1,10 @@
 # Copy to .dev.vars for `npm run cf:dev` (wrangler dev). .dev.vars is git-ignored.
 # Every value is optional. Leave blank to see the not_configured / RECORDED behavior.
 GEMINI_API_KEY=""
-GEMINI_MODEL="gemini-2.5-flash"
-GEMINI_FALLBACK_MODEL="gemini-2.5-flash-lite"
+GEMINI_MODEL="gemini-3.8-flash"
+GEMINI_FALLBACK_MODEL="gemini-3.5-flash-lite"
+OPENROUTER_API_KEY=""
+OPENROUTER_MODEL="google/gemini-3.8-flash"
 DEMO_MODE="false"
 RATE_LIMIT_PER_MIN="25"
 GITHUB_TOKEN=""

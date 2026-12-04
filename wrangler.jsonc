@@ -16,8 +16,9 @@
 
   // Secrets (GEMINI_API_KEY, GITHUB_TOKEN, etc.) are added with `wrangler secret put`.
   "vars": {
-    "GEMINI_MODEL": "gemini-2.5-flash",
-    "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",
+    "GEMINI_MODEL": "gemini-3.8-flash",
+    "GEMINI_FALLBACK_MODEL": "gemini-3.5-flash-lite",
+    "OPENROUTER_MODEL": "google/gemini-3.8-flash",
     "RATE_LIMIT_PER_MIN": "25",
     "SENSITIVE_RATE_LIMIT_PER_MIN": "5",
     "NEON_PROJECT_ID": "empty-morning-22959053",
