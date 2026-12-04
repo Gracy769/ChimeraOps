@@ -1,0 +1,25 @@
+# Real Integrations: Tasks
+
+Mapped to the task plan features. Check items off as they land.
+
+## FEAT-003 Worker foundation
+- [ ] `IntegrationResult` type and shared helpers
+
+## FEAT-004 Delivery integrations
+- [ ] GitHub PR creation via REST (`src/integrations/github.ts`) with tests
+- [ ] Linear issue creation via GraphQL with tests
+- [ ] Slack and Discord delivery with env or request webhook, with tests
+- [ ] Rewrite `POST /api/apps/dispatch` to return `IntegrationResult`
+- [ ] `GET /api/integrations/status`
+- [ ] Update `AppsHubView.tsx` to show Live, Degraded, Error from real responses
+
+## FEAT-005 Runtime integrations
+- [ ] Semantic cache (KV, optional Vectorize) with tests
+- [ ] D1 schema, migrations and persistence endpoints
+- [ ] E2B sandbox execution client with tests
+- [ ] Neon branch create and delete client with tests
+- [ ] Real endpoint probes replacing `executeEndpointProbe` scripted output
+- [ ] Replace browser-only digital twins in `OrchestratorSchematic.tsx` and `WorkspaceView.tsx` with server results
+
+## FEAT-006 Docs
+- [ ] README documents each secret and degraded behavior

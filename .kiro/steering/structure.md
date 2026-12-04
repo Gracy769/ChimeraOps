@@ -1,0 +1,36 @@
+---
+inclusion: always
+---
+# Structure
+
+```
+server.ts                 Express API + Vite middleware (current runtime)
+index.html, vite.config.ts, tsconfig.json
+src/
+  main.tsx, App.tsx       React entry and app shell, SSE client state
+  index.css
+  components/             Views: AppsHubView, HermesHubView, HomePromptView, IconRail,
+                          MemoryView, OrchestratorSchematic, RailSectionViews,
+                          RealWorkOutputView, ThinkingComposer, WorkspaceView, ArchitectureView
+  warroom/                Pure logic and tests (no I/O)
+    types.ts              All shared types, including RouteDecision, SwarmExecutionPlan, RealWorkExecution
+    taskRouter.ts         12-workflow classifier, prompts, Hermes URL/markdown validation
+    personaCatalog.ts     PERSONA_ROSTER, swarm planning, skill brokering
+    contextOptimizer.ts   Caveman, headroom, GSD, compaction, telemetry
+    warRoomEngine.ts      Incident rehearsal state machine, endpoint probes, postmortem
+    incidents.ts          Scripted incidents, providers, production endpoints
+    hermesCatalog.ts      Official and fallback Hermes skills
+    conversationStore.ts  localStorage persistence helpers
+    markdownFormatter.ts, fileTreeParser.ts, blueprintData.ts
+    *.test.ts             node:test suites
+.kiro/                    Steering, specs, hooks (tracked in git)
+```
+
+## server.ts routes
+`GET /api/health`, `GET /api/hermes/marketplace`, `POST /api/hermes/install`, `POST /api/warroom/execute-stream` (SSE), `POST /api/warroom/analyze`, `POST /api/warroom/diagnose`, `POST /api/warroom/chat`, `POST /api/apps/dispatch`.
+
+## Where new code goes
+- Worker entry: `worker/index.ts` (Hono app), routes mirrored from `server.ts`.
+- Integration clients (fetch-based, runtime agnostic): `src/integrations/{github,linear,slack,discord,e2b,neon,semanticCache}.ts`, each with a `*.test.ts` using injected `fetch`. Add the folder to the `npm test` glob.
+- Worker config: `wrangler.toml` at the repo root, D1 schema in `migrations/`.
+- Do not put I/O in `src/warroom/`.
