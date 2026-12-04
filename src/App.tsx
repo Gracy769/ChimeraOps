@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AppsHubView } from './components/AppsHubView';
 import { HermesHubView } from './components/HermesHubView';
 import { HomePromptView } from './components/HomePromptView';
 import { IconRail, type RailSection } from './components/IconRail';
 import { MemoryView } from './components/MemoryView';
 import { BotsView } from './components/RailSectionViews';
-import { WorkspaceView, type WorkspaceTab } from './components/WorkspaceView';
+import type { WorkspaceTab } from './components/WorkspaceView';
 import {
   getRuntimeSnapshot,
   pushConversations,
@@ -61,6 +61,11 @@ import {
   toggleHermesSkill,
   triggerFreshOutage,
 } from './warroom/warRoomEngine';
+
+// The workspace view carries most of the bundle, so it loads on first use.
+const WorkspaceView = lazy(() =>
+  import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView }))
+);
 
 const MEMORY_STORAGE_KEY = 'chimeraops_memory_facts_v2';
 const SKILLS_STORAGE_KEY = 'chimeraops_hermes_skills_v1';
@@ -1100,6 +1105,7 @@ export default function App() {
       )}
 
       {section === 'workspace' && (
+        <Suspense fallback={<div className="p-6 text-sm text-[#C9C9C0]">Loading workspace...</div>}>
         <WorkspaceView
           state={state}
           activeConversationId={activeConversationId}
@@ -1154,6 +1160,7 @@ export default function App() {
           chatBusy={chatBusy}
           chatError={chatError}
         />
+        </Suspense>
       )}
 
       {section === 'bots' && (

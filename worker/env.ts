@@ -24,6 +24,11 @@ export interface AssetsLike {
   fetch(request: Request): Promise<Response>;
 }
 
+/** Cloudflare Workers Rate Limiting binding. Atomic per location, limit and period set in wrangler config. */
+export interface RateLimiterLike {
+  limit(options: { key: string }): Promise<{ success: boolean }>;
+}
+
 export interface Env {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
@@ -40,6 +45,11 @@ export interface Env {
   LINEAR_API_KEY?: string;
   SLACK_WEBHOOK_URL?: string;
   DISCORD_WEBHOOK_URL?: string;
+  /** Optional Workers Rate Limiting bindings. When present they replace the KV/memory limiter. */
+  RATE_LIMITER?: RateLimiterLike;
+  SENSITIVE_RATE_LIMITER?: RateLimiterLike;
+  /** Extra origins (comma separated) allowed to call state-changing /api routes cross-origin. Default: none. */
+  ALLOWED_ORIGINS?: string;
   /** KV namespace used for the rate limiter and the Hermes marketplace cache. Optional. */
   KV?: KVLike;
   E2B_API_KEY?: string;

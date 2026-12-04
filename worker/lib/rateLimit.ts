@@ -42,7 +42,8 @@ async function loadTimestamps(
 }
 
 /**
- * Sliding-window limiter keyed by client IP. Uses KV when bound (best effort, KV is eventually
+ * Limiter keyed by client IP. Uses the Workers Rate Limiting binding when configured (atomic).
+ * Otherwise a sliding window that uses KV when bound (best effort, KV is eventually
  * consistent across locations) and falls back to an in-memory map otherwise.
  * Returns true when the request is allowed.
  */
@@ -53,6 +54,15 @@ export async function checkRateLimit(
   scope: 'default' | 'sensitive' = 'default'
 ): Promise<{ allowed: boolean; limit: number }> {
   const limit = scope === 'sensitive' ? getSensitiveRateLimitMax(env) : getRateLimitMax(env);
+  const binding = scope === 'sensitive' ? env.SENSITIVE_RATE_LIMITER : env.RATE_LIMITER;
+  if (binding) {
+    try {
+      const { success } = await binding.limit({ key: clientIp });
+      return { allowed: success, limit };
+    } catch {
+      // Binding failed: fall through to the KV/memory limiter instead of failing open or closed.
+    }
+  }
   const key = scope === 'sensitive' ? `rls:${clientIp}` : `rl:${clientIp}`;
   const recent = await loadTimestamps(env.KV, key, now - RATE_LIMIT_WINDOW_MS);
 
