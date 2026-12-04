@@ -1,11 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { AppsHubView } from './components/AppsHubView';
 import { HermesHubView } from './components/HermesHubView';
 import { HomePromptView } from './components/HomePromptView';
 import { IconRail, type RailSection } from './components/IconRail';
 import { MemoryView } from './components/MemoryView';
 import { BotsView } from './components/RailSectionViews';
-import { WorkspaceView, type WorkspaceTab } from './components/WorkspaceView';
+import type { WorkspaceTab } from './components/WorkspaceView';
+import {
+  pushConversations,
+  recordExecutionEvent,
+  syncConversationsOnLoad,
+} from './runtime/runtimeStatus';
 import {
   compactConversationHistory,
   DEFAULT_OPTIMIZER_SETTINGS,
@@ -54,6 +59,11 @@ import {
   toggleHermesSkill,
   triggerFreshOutage,
 } from './warroom/warRoomEngine';
+
+// The workspace view carries most of the bundle, so it loads on first use.
+const WorkspaceView = lazy(() =>
+  import('./components/WorkspaceView').then((m) => ({ default: m.WorkspaceView }))
+);
 
 const MEMORY_STORAGE_KEY = 'chimeraops_memory_facts_v2';
 const SKILLS_STORAGE_KEY = 'chimeraops_hermes_skills_v1';
@@ -143,10 +153,33 @@ export default function App() {
     }
   }, [state.skills]);
 
+  // Latest conversations for the one-off push once runtime status resolves (see below).
+  const conversationsRef = useRef(state.conversations);
+  conversationsRef.current = state.conversations;
+
   // Persist saved conversations across reloads
   useEffect(() => {
     saveConversations(state.conversations);
+    void pushConversations(state.conversations);
   }, [state.conversations]);
+
+  // Pull conversations saved in Cloudflare D1 (no-op when D1 is not bound)
+  useEffect(() => {
+    let cancelled = false;
+    void syncConversationsOnLoad(() => conversationsRef.current).then((remote) => {
+      if (cancelled || remote.length === 0) return;
+      setState((prev) => {
+        const known = new Set(prev.conversations.map((c) => c.id));
+        const missing = remote.filter((c) => !known.has(c.id));
+        return missing.length
+          ? { ...prev, conversations: [...prev.conversations, ...missing] }
+          : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Persist work history across reloads
   useEffect(() => {
@@ -395,7 +428,9 @@ export default function App() {
           return;
         }
 
-        if (eventName === 'route') {
+        if (eventName === 'mode' || eventName === 'cache_hit') {
+          recordExecutionEvent(eventName, payload);
+        } else if (eventName === 'route') {
           const route = payload.route as RouteDecision;
           const activeSkills = Array.isArray(payload.activeSkills)
             ? (payload.activeSkills as string[])
@@ -876,9 +911,11 @@ export default function App() {
       return;
     }
 
+    const incidentId = resolved.incidentId;
+    if (!incidentId) return;
     setShowIncidentSim(true);
     setState((prev) => {
-      const fresh = createInitialWarRoomState(resolved.incidentId, prev.providerId);
+      const fresh = createInitialWarRoomState(incidentId, prev.providerId);
       fresh.skills = structuredClone(prev.skills);
       fresh.plugins = structuredClone(prev.plugins);
       fresh.redisCache = structuredClone(prev.redisCache);
@@ -1064,6 +1101,7 @@ export default function App() {
       )}
 
       {section === 'workspace' && (
+        <Suspense fallback={<div className="p-6 text-sm text-[#C9C9C0]">Loading workspace...</div>}>
         <WorkspaceView
           state={state}
           activeConversationId={activeConversationId}
@@ -1118,6 +1156,7 @@ export default function App() {
           chatBusy={chatBusy}
           chatError={chatError}
         />
+        </Suspense>
       )}
 
       {section === 'bots' && (

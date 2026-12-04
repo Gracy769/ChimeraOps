@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Typecheck on save",
+  "description": "Runs tsc --noEmit when TypeScript sources, the Express server or Worker code change.",
+  "version": "1",
+  "when": {
+    "type": "fileEdited",
+    "patterns": ["src/**/*.ts", "src/**/*.tsx", "server.ts", "worker/**/*.ts"]
+  },
+  "then": {
+    "type": "runCommand",
+    "command": "npm run lint"
+  }
+}

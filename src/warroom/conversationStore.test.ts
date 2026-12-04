@@ -131,6 +131,14 @@ test('resolveConversationToOpen restores real conversation messages, activeWork,
   assert.equal(openedIncident.showIncidentSim, true);
   assert.equal(openedIncident.targetTab, 'orchestrator');
   assert.equal(openedIncident.activeWork, null);
+  assert.equal(
+    resolveConversationToOpen(
+      [{ ...conversations[1], incidentId: null }],
+      [],
+      'conv-inc-0304'
+    ),
+    null
+  );
 
   const afterDelete = removeConversation(conversations, 'conv-work-42');
   assert.equal(afterDelete.length, 1);

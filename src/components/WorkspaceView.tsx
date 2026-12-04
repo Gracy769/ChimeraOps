@@ -28,6 +28,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { LiveRuntimePanel } from './LiveRuntimePanel';
 import {
   computeOptimizerTelemetry,
   type CavemanLevel,
@@ -862,7 +863,9 @@ export function WorkspaceView({
                 {state.geminiAnalysis && (
                   <div className="mt-2.5 rounded-lg border border-[#2D381B] bg-[#181D12] p-2.5 text-xs text-[#D8E5BE]">
                     <div className="font-mono text-[10px] font-semibold text-[#B3DF5B]">
-                      Gemini 4 Executive Audit
+                      {state.geminiAnalysis.mode === 'recorded_replay' || state.geminiAnalysis.demoMode
+                        ? 'RECORDED REPLAY: scripted audit, not a model response'
+                        : 'Gemini 4 Executive Audit'}
                     </div>
                     <p className="mt-1 leading-relaxed">
                       {state.geminiAnalysis.executiveSummary}
@@ -1376,7 +1379,9 @@ export function WorkspaceView({
                       Isolated Sandbox &amp; AI Night Shift Verification Suite
                     </h2>
                     <p className="mt-0.5 text-xs text-[#94948C]">
-                      Executes patched code in an ephemeral E2B container backed by a copy-on-write Neon Postgres branch.
+                      The panel below calls real services (E2B, Neon, HTTP probes) through the Worker and
+                      says NOT CONFIGURED when a key is missing. The verification list further down is a
+                      RECORDED walkthrough of the incident demo, not output from those services.
                     </p>
                   </div>
                   {showIncidentSim && state.sandboxTests.length === 0 && (
@@ -1388,6 +1393,10 @@ export function WorkspaceView({
                       Run Sandbox Verification
                     </button>
                   )}
+                </div>
+
+                <div className="mt-5">
+                  <LiveRuntimePanel incidentId={state.incidentId} patched={state.livePatched} />
                 </div>
 
                 {!showIncidentSim && state.activeWork && state.activeWork.verificationChecks.length > 0 ? (
@@ -1454,7 +1463,7 @@ export function WorkspaceView({
 
                 <div className="mt-6 rounded-xl border border-[#2A2A26] bg-[#151513] p-4">
                   <div className="text-xs font-semibold text-[#F1F1EC]">
-                    Neon Copy-on-Write Branches
+                    Neon Copy-on-Write Branches (RECORDED walkthrough, not real branches)
                   </div>
                   <div className="mt-3 space-y-2">
                     {state.neonBranches.map((br) => (

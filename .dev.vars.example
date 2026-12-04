@@ -1,0 +1,18 @@
+# Copy to .dev.vars for `npm run cf:dev` (wrangler dev). .dev.vars is git-ignored.
+# Every value is optional. Leave blank to see the not_configured / RECORDED behavior.
+GEMINI_API_KEY=""
+GEMINI_MODEL="gemini-2.5-flash"
+GEMINI_FALLBACK_MODEL="gemini-2.5-flash-lite"
+DEMO_MODE="false"
+RATE_LIMIT_PER_MIN="25"
+GITHUB_TOKEN=""
+GITHUB_ALLOWED_REPOS=""
+LINEAR_API_KEY=""
+SLACK_WEBHOOK_URL=""
+DISCORD_WEBHOOK_URL=""
+E2B_API_KEY=""
+NEON_API_KEY=""
+NEON_PROJECT_ID=""
+PROBE_BASE_URL=""
+ADMIN_TOKEN=""
+SENSITIVE_RATE_LIMIT_PER_MIN="5"

@@ -186,6 +186,8 @@ export interface EndpointProbeResult {
   errorTitle?: string;
   stackTrace?: string;
   timestamp: string;
+  /** 'live' = a real HTTP request was made. 'recorded' = scripted fallback, never a real call. */
+  source?: 'live' | 'recorded';
 }
 
 export interface SandboxTestCase {
@@ -288,7 +290,7 @@ export interface ConversationSummary {
   id: string;
   title: string;
   kind?: 'real' | 'incident';
-  incidentId: IncidentId;
+  incidentId: IncidentId | null;
   workId?: string;
   updatedAt: string;
   status: 'active' | 'resolved' | 'working';
@@ -335,6 +337,9 @@ export interface GeminiWarRoomAnalysis {
   patchVerificationNote: string;
   executiveSummary: string;
   hardeningAction: string;
+  /** Set by the Worker when the audit is a recorded replay, not a model response. */
+  mode?: 'recorded_replay';
+  demoMode?: boolean;
 }
 
 export interface WarRoomState {

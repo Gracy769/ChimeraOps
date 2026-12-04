@@ -9,3 +9,6 @@ coverage/
 .playwright-cli/
 public/assets/aistudio/
 
+.dev.vars*
+!.dev.vars.example
+.wrangler/

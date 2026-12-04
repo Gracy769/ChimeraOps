@@ -85,7 +85,7 @@ export function removeConversation(
 export interface ResolvedConversationOpen {
   conversation: ConversationSummary;
   kind: 'real' | 'incident';
-  incidentId: IncidentId;
+  incidentId: IncidentId | null;
   sessionTitle: string;
   messages: AgentMessage[] | null;
   activeWork: RealWorkExecution | null;
@@ -106,6 +106,7 @@ export function resolveConversationToOpen(
   if (!conv) return null;
 
   const isReal = conv.kind === 'real' || Boolean(conv.workId || conv.work);
+  if (!isReal && !conv.incidentId) return null;
 
   if (isReal) {
     const matchedWork =

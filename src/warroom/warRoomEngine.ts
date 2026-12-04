@@ -90,7 +90,77 @@ export function inferIncidentFromPrompt(prompt: string): IncidentId {
   return 'checkout-tax-crash';
 }
 
-/** Executes a live HTTP endpoint probe against the active production build (unpatched vs patched) */
+export type ProbeFetch = (input: string, init?: RequestInit) => Promise<Response>;
+
+/**
+ * Real HTTP probe. Sends a request to `${baseUrl}${spec.path}` and reports what came back.
+ * The incident and patch state are passed as headers so the self-hosted demo target
+ * (/api/demo-target/*) can run the matching buggy or patched code. Any other target ignores them.
+ */
+export async function executeEndpointProbeLive(
+  incidentId: IncidentId,
+  patched: boolean,
+  endpointId: EndpointId,
+  opts: { baseUrl: string; fetchImpl: ProbeFetch; now?: () => number; timeoutMs?: number }
+): Promise<EndpointProbeResult> {
+  const spec = PRODUCTION_ENDPOINTS.find((e) => e.id === endpointId) ?? PRODUCTION_ENDPOINTS[0];
+  const now = opts.now ?? Date.now;
+  const url = `${opts.baseUrl.replace(/\/+$/, '')}${spec.path}`;
+  const started = now();
+  const base = {
+    endpointId: spec.id,
+    method: spec.method,
+    path: spec.path,
+    service: spec.service,
+    timestamp: nowTimeLabel(),
+    source: 'live' as const,
+  };
+  try {
+    const res = await opts.fetchImpl(url, {
+      method: spec.method,
+      headers: {
+        'content-type': 'application/json',
+        'x-chimera-incident': incidentId,
+        'x-chimera-patched': String(patched),
+      },
+      ...(spec.method === 'POST' ? { body: spec.samplePayload } : {}),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
+    });
+    const latencyMs = Math.max(0, now() - started);
+    const text = await res.text();
+    let parsed: { error?: string; stack?: string } | null = null;
+    let pretty = text;
+    try {
+      parsed = JSON.parse(text);
+      pretty = JSON.stringify(parsed, null, 2);
+    } catch {
+      // non JSON body is reported verbatim
+    }
+    const ok = res.status >= 200 && res.status < 300;
+    return {
+      ...base,
+      ok,
+      httpStatus: res.status,
+      latencyMs,
+      responseJson: pretty.slice(0, 4_000),
+      ...(ok ? {} : { errorTitle: parsed?.error ?? `HTTP ${res.status}`, stackTrace: parsed?.stack }),
+    };
+  } catch (err) {
+    return {
+      ...base,
+      ok: false,
+      httpStatus: 0,
+      latencyMs: Math.max(0, now() - started),
+      responseJson: JSON.stringify({ error: 'Probe request failed' }, null, 2),
+      errorTitle: `Probe request failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+    };
+  }
+}
+
+/**
+ * RECORDED fallback used for the initial dashboard state and offline tests. Output is scripted, so
+ * every result is tagged source 'recorded'. Use executeEndpointProbeLive for a real request.
+ */
 export function executeEndpointProbe(
   incidentId: IncidentId,
   patched: boolean,
@@ -124,6 +194,7 @@ export function executeEndpointProbe(
           2
         ),
         timestamp,
+        source: 'recorded',
       };
     }
 
@@ -148,6 +219,7 @@ export function executeEndpointProbe(
           2
         ),
         timestamp,
+        source: 'recorded',
       };
     }
 
@@ -174,6 +246,7 @@ export function executeEndpointProbe(
           2
         ),
         timestamp,
+        source: 'recorded',
       };
     }
   }
@@ -241,6 +314,7 @@ export function executeEndpointProbe(
     latencyMs: healthy.latencyMs,
     responseJson: JSON.stringify(healthy.body, null, 2),
     timestamp,
+    source: 'recorded',
   };
 }
 

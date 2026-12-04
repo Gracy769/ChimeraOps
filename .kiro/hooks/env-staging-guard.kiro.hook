@@ -1,0 +1,14 @@
+{
+  "enabled": true,
+  "name": "Block staging of env files and secrets",
+  "description": "Before a shell tool call that runs git add or git commit, verifies no .env* file (other than .env.example) or secret value is staged.",
+  "version": "1",
+  "when": {
+    "type": "preToolUse",
+    "toolTypes": ["shell"]
+  },
+  "then": {
+    "type": "askAgent",
+    "prompt": "If this shell command runs git add or git commit, first run `git diff --cached --name-only` and `git diff --cached` and check that no file matching .env* except .env.example is staged and that no API key, token or webhook URL (GEMINI_API_KEY, GITHUB_TOKEN, LINEAR_API_KEY, E2B_API_KEY, NEON_API_KEY, hooks.slack.com, discord.com/api/webhooks) with a real value appears in the diff. If one does, unstage it and do not run the command. Otherwise proceed. Ignore commands that do not touch git add or git commit."
+  }
+}

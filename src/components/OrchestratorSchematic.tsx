@@ -20,6 +20,7 @@ import {
   PROVIDER_PROFILES,
 } from '../warroom/incidents';
 import { PERSONA_BY_ID } from '../warroom/personaCatalog';
+import { useRuntimeStatus } from '../runtime/runtimeStatus';
 import type {
   DepthMode,
   OrchestratorNodeId,
@@ -102,6 +103,7 @@ function PanZoomViewport({
   canvasHeight,
   children,
 }: PanZoomViewportProps) {
+  const { status: runtime } = useRuntimeStatus();
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(
     null
@@ -159,10 +161,14 @@ function PanZoomViewport({
       <div className="pointer-events-none absolute bottom-3 right-3 z-20 hidden sm:inline-flex items-center gap-2.5 rounded-lg border border-[#2C371C] bg-[#141811]/95 px-2.5 py-1 font-mono text-[10px] text-[#B3DF5B] backdrop-blur">
         <span className="inline-flex items-center gap-1">
           <Zap className="h-3 w-3" />
-          <span>Live: SSE Swarm · Hermes · Optimizers</span>
+          <span>
+            {runtime?.gemini.mode === 'recorded_replay'
+              ? 'RECORDED REPLAY: no GEMINI_API_KEY'
+              : 'Live: SSE Swarm · Hermes · Optimizers'}
+          </span>
         </span>
         <span className="text-[#495338]">|</span>
-        <span className="text-[#7DD3FC]">Digital-Twin Sandbox: Redis · Neon · E2B</span>
+        <span className="text-[#7DD3FC]">Runtime: KV cache · Neon · E2B</span>
       </div>
       <div
         className="relative mx-auto origin-center transition-transform duration-75"
@@ -192,6 +198,13 @@ export function OrchestratorSchematic({
   onLaunchIncidentDemo,
   onClearToBlank,
 }: OrchestratorSchematicProps) {
+  const { status: runtime } = useRuntimeStatus();
+  const serviceTag = (configured: boolean | undefined) =>
+    configured === undefined
+      ? undefined
+      : configured
+        ? { text: 'LIVE', cls: 'text-[#B3DF5B]' }
+        : { text: 'NOT CONFIGURED', cls: 'text-[#F5D06B]' };
   const [showGrid, setShowGrid] = useState(true);
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState({ x: 0, y: 0 });
@@ -616,6 +629,7 @@ export function OrchestratorSchematic({
                 : '0/4 pending'
             }
             footerRight="E2B VM"
+            modeTag={serviceTag(runtime?.e2b.configured)}
           />
 
           <SchematicNodeCard
@@ -645,8 +659,8 @@ export function OrchestratorSchematic({
           <SchematicNodeCard
             id="redis"
             code="M1"
-            title="Redis Semantic Cache"
-            subtitle="Fingerprint Index · 60s File Mutex"
+            title="Prompt Cache"
+            subtitle="Normalized-prompt exact match · KV"
             x={418}
             y={42}
             w={246}
@@ -663,7 +677,12 @@ export function OrchestratorSchematic({
               { pin: 'TTL', net: '7D', tone: 'lime' },
             ]}
             footerLeft={`${state.redisCache.length} fingerprints`}
-            footerRight="Sub-2ms"
+            footerRight={runtime?.cache.persistent ? 'Cloudflare KV' : 'Isolate memory'}
+            modeTag={
+              runtime
+                ? { text: runtime.cache.persistent ? 'LIVE · KV' : 'LIVE · MEMORY', cls: 'text-[#B3DF5B]' }
+                : undefined
+            }
           />
 
           <button
@@ -739,7 +758,8 @@ export function OrchestratorSchematic({
               { pin: 'PROMOTE', net: state.livePatched ? 'MERGED' : 'SAFE', tone: 'lime' },
             ]}
             footerLeft={state.neonBranches[0]?.branchName ?? 'main'}
-            footerRight="1.4 MB delta"
+            footerRight="Copy-on-write"
+            modeTag={serviceTag(runtime?.neon.configured)}
           />
       </PanZoomViewport>
     </div>
@@ -1359,6 +1379,8 @@ interface SchematicNodeCardProps {
   rightPins: PinItem[];
   footerLeft: string;
   footerRight: string;
+  /** Overrides the status tag with an honest service mode (LIVE / NOT CONFIGURED). */
+  modeTag?: { text: string; cls: string };
 }
 
 function SchematicNodeCard({
@@ -1377,8 +1399,9 @@ function SchematicNodeCard({
   rightPins,
   footerLeft,
   footerRight,
+  modeTag,
 }: SchematicNodeCardProps) {
-  const tag = statusTag(status);
+  const tag = modeTag ?? statusTag(status);
 
   return (
     <button

@@ -1,0 +1,53 @@
+{
+  // Cloudflare Worker config for ChimeraOps. Deploy with: npm run cf:deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chimeraops",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Serves the Vite build (dist/). API routes always hit the Worker first; every other path is
+  // served from assets with a single-page-app fallback to index.html.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Non-secret defaults. Secrets (GEMINI_API_KEY, GITHUB_TOKEN, ...) are set with:
+  //   npx wrangler secret put GEMINI_API_KEY
+  "vars": {
+    "GEMINI_MODEL": "gemini-2.5-flash",
+    "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",
+    "RATE_LIMIT_PER_MIN": "25",
+    "SENSITIVE_RATE_LIMIT_PER_MIN": "5"
+    // Optional secrets: E2B_API_KEY, NEON_API_KEY, NEON_PROJECT_ID. Optional var: PROBE_BASE_URL.
+    // ADMIN_TOKEN (secret) gates E2B, Neon and dispatch routes: `npx wrangler secret put ADMIN_TOKEN`.
+    // GITHUB_ALLOWED_REPOS is required for GitHub dispatch (fails closed when empty).
+  },
+
+  // WARNING: with kv_namespaces and d1_databases left commented out, the deploy succeeds but runs
+  // without persistence and with per-isolate rate limits. Check /api/runtime/status after deploy.
+  // KV: rate limiter, Hermes marketplace cache and the prompt cache. Optional, the Worker falls back to per-isolate
+  // memory when it is absent. Create it, then replace the id below:
+  //   npx wrangler kv namespace create KV
+  // "kv_namespaces": [{ "binding": "KV", "id": "<paste-id-from-command>" }],
+
+  // D1: conversations, incident runs and dispatch receipts. Create it, apply the schema, then
+  // replace the id below:
+  //   npx wrangler d1 create chimeraops
+  //   npx wrangler d1 migrations apply chimeraops --remote
+  // "d1_databases": [
+  //   { "binding": "DB", "database_name": "chimeraops", "database_id": "<paste-id-from-command>", "migrations_dir": "migrations" }
+  // ],
+
+  // Optional atomic rate limiting (replaces the best-effort KV limiter). Uncomment to enable; the
+  // namespace_id values are arbitrary integers you choose, no resource needs to be created first.
+  // "ratelimits": [
+  //   { "name": "RATE_LIMITER", "namespace_id": "1001", "simple": { "limit": 25, "period": 60 } },
+  //   { "name": "SENSITIVE_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 5, "period": 60 } }
+  // ],
+
+  "observability": { "enabled": true }
+}

@@ -20,7 +20,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FRANKENSTEIN_STICKER_IMAGE,
   INCIDENTS,
@@ -28,6 +28,8 @@ import {
 } from '../warroom/incidents';
 import { PERSONA_BY_ID, PERSONA_ROSTER } from '../warroom/personaCatalog';
 import type { WarRoomState } from '../warroom/types';
+import { adminFailureMessage, adminHeaders } from '../runtime/adminToken';
+import { AdminTokenField } from './AdminTokenField';
 import { ArchitectureView } from './ArchitectureView';
 
 interface AppsHubViewProps {
@@ -45,25 +47,33 @@ type AppToolTab =
 
 type ConnectorProviderId = 'github' | 'slack' | 'discord' | 'linear';
 
-interface ConnectedAccountState {
-  connected: boolean;
-  handle: string;
+interface ConnectorTargetState {
   target: string;
   webhookUrl?: string;
 }
 
+type IntegrationStatusMap = Record<
+  ConnectorProviderId,
+  { configured: boolean; secret: string }
+>;
+
 interface DispatchReceipt {
   dispatchId: string;
   provider: ConnectorProviderId;
-  target: string;
-  accountHandle: string;
+  status: 'delivered' | 'not_configured' | 'failed';
+  target: string | null;
   timestamp: string;
-  delivered?: boolean;
-  simulated?: boolean;
-  liveWebhookDelivered: boolean;
   externalUrl: string | null;
-  receiptNote: string;
+  detail: string;
+  missing?: string;
 }
+
+const TARGET_PLACEHOLDER: Record<ConnectorProviderId, string> = {
+  github: 'owner/repo',
+  slack: 'channel (optional, webhook decides)',
+  discord: 'channel (optional, webhook decides)',
+  linear: 'team key, e.g. ENG (optional)',
+};
 
 export function AppsHubView({
   state,
@@ -84,33 +94,32 @@ export function AppsHubView({
   const [dispatchError, setDispatchError] = useState<string | null>(null);
   const [receipts, setReceipts] = useState<DispatchReceipt[]>([]);
 
-  // Interactive Sign-In / Connected Session state for GitHub, Slack, Discord, and Linear
+  // Per-connector target inputs. Credentials live in server-side secrets, never in the browser.
   const [accounts, setAccounts] = useState<
-    Record<ConnectorProviderId, ConnectedAccountState>
+    Record<ConnectorProviderId, ConnectorTargetState>
   >({
-    github: {
-      connected: true,
-      handle: '@chimera-ops-bot',
-      target: 'chimera-org/production-core',
-    },
-    slack: {
-      connected: true,
-      handle: '@warroom-relayer',
-      target: '#ai-war-room',
-      webhookUrl: '',
-    },
-    discord: {
-      connected: true,
-      handle: 'ChimeraCouncil#0304',
-      target: '#swarm-ops-feed',
-      webhookUrl: '',
-    },
-    linear: {
-      connected: false,
-      handle: '@eng-triage',
-      target: 'ENG-304',
-    },
+    github: { target: '' },
+    slack: { target: '', webhookUrl: '' },
+    discord: { target: '', webhookUrl: '' },
+    linear: { target: '' },
   });
+  const [integrationStatus, setIntegrationStatus] =
+    useState<IntegrationStatusMap | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/integrations/status')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setIntegrationStatus(data as IntegrationStatusMap);
+      })
+      .catch(() => {
+        // Status stays unknown; dispatch still reports the real result.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const blueprint = INCIDENTS[state.incidentId];
   const latestWork = state.activeWork ?? state.workHistory[0] ?? null;
@@ -118,19 +127,9 @@ export function AppsHubView({
     (r) => r.ok
   ).length;
 
-  const toggleAccountConnection = (provider: ConnectorProviderId) => {
-    setAccounts((prev) => ({
-      ...prev,
-      [provider]: {
-        ...prev[provider],
-        connected: !prev[provider].connected,
-      },
-    }));
-  };
-
   const updateAccountTarget = (
     provider: ConnectorProviderId,
-    patch: Partial<ConnectedAccountState>
+    patch: Partial<ConnectorTargetState>
   ) => {
     setAccounts((prev) => ({
       ...prev,
@@ -182,7 +181,7 @@ export function AppsHubView({
 
   const ghCliCommand = [
     `gh pr create \\`,
-    `  --repo "${accounts.github.target}" \\`,
+    `  --repo "${accounts.github.target || 'owner/repo'}" \\`,
     `  --title "${prTitle.replace(/"/g, '\\"')}" \\`,
     `  --body "${prSummary.replace(/"/g, '\\"').slice(0, 220)}" \\`,
     `  --label "chimeraops,gsd-atomic,verified"`,
@@ -190,24 +189,16 @@ export function AppsHubView({
 
   const handleDirectDispatch = async (provider: ConnectorProviderId) => {
     const acct = accounts[provider];
-    if (!acct.connected) {
-      // Auto sign-in on click if disconnected
-      setAccounts((prev) => ({
-        ...prev,
-        [provider]: { ...prev[provider], connected: true },
-      }));
-    }
 
     setDispatchBusy(provider);
     setDispatchError(null);
     try {
       const response = await fetch('/api/apps/dispatch', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...adminHeaders() },
         body: JSON.stringify({
           provider,
           target: acct.target,
-          accountHandle: acct.handle,
           webhookUrl: acct.webhookUrl,
           title: prTitle,
           summary: prSummary,
@@ -217,7 +208,9 @@ export function AppsHubView({
       const data = (await response.json()) as DispatchReceipt & {
         error?: string;
       };
-      if (!response.ok) {
+      const authMessage = adminFailureMessage(data);
+      if (authMessage) throw new Error(authMessage);
+      if (!data.status) {
         throw new Error(data.error || `Failed to post to ${provider}`);
       }
       setReceipts((prev) => [data, ...prev.slice(0, 5)]);
@@ -233,7 +226,7 @@ export function AppsHubView({
   // Slack / Discord Block Kit JSON
   const slackPayload = JSON.stringify(
     {
-      channel: accounts.slack.target,
+      channel: accounts.slack.target || undefined,
       username: 'ChimeraOps Council',
       blocks: [
         {
@@ -311,11 +304,11 @@ export function AppsHubView({
                   Apps, OAuth Connectors &amp; MiroFish Studio
                 </h1>
                 <span className="rounded-md border border-[#31401B] bg-[#1B2312] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[#B3DF5B]">
-                  Live Dispatch Ready
+                  Real Connectors
                 </span>
               </div>
               <p className="mt-1 text-sm text-[#95958D]">
-                Sign in with GitHub, Slack, Discord, or Linear to post Swarm deliverables directly from the War Room, or inspect the interactive MiroFish Swarm Preview &amp; Code blueprint.
+                Open GitHub pull requests, post to Slack or Discord, and create Linear issues from Swarm deliverables. Each connector reports its real configuration status, or inspect the interactive MiroFish Swarm Preview &amp; Code blueprint.
               </p>
             </div>
           </div>
@@ -350,7 +343,7 @@ export function AppsHubView({
               {
                 id: 'github' as const,
                 name: 'GitHub PR & Repo',
-                badge: 'OAuth App',
+                badge: 'REST API',
                 actionLabel: 'Create PR Live',
                 accent: 'text-[#B3DF5B]',
               },
@@ -379,11 +372,13 @@ export function AppsHubView({
           ).map((conn) => {
             const acct = accounts[conn.id];
             const isPosting = dispatchBusy === conn.id;
+            const st = integrationStatus?.[conn.id];
+            const configured = st?.configured ?? false;
             return (
               <div
                 key={conn.id}
                 className={`flex flex-col justify-between rounded-2xl border p-4 transition-all ${
-                  acct.connected
+                  configured
                     ? 'border-[#2E3820] bg-[#161914]'
                     : 'border-[#262622] bg-[#151513]'
                 }`}
@@ -393,36 +388,39 @@ export function AppsHubView({
                     <span className={`font-mono text-xs font-bold ${conn.accent}`}>
                       {conn.name}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => toggleAccountConnection(conn.id)}
-                      className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
-                        acct.connected
+                    <span
+                      data-testid={`status-${conn.id}`}
+                      className={`rounded-md border px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                        configured
                           ? 'border-[#394D1F] bg-[#1F2913] text-[#B3DF5B]'
-                          : 'border-[#33332D] bg-[#1D1D1A] text-[#C8C8BF] hover:border-[#B3DF5B]'
+                          : 'border-[#33332D] bg-[#1D1D1A] text-[#C8C8BF]'
                       }`}
                     >
-                      {acct.connected ? '● Connected' : 'Sign In / Connect'}
-                    </button>
-                  </div>
-
-                  <div className="mt-2 flex items-center justify-between font-mono text-[11px] text-[#9A9A92]">
-                    <span>Account:</span>
-                    <span className="text-[#E8E8E0]">{acct.handle}</span>
+                      {st
+                        ? configured
+                          ? '● Configured'
+                          : `Not configured: set ${st.secret}`
+                        : 'Checking...'}
+                    </span>
                   </div>
 
                   <div className="mt-2">
                     <label className="block font-mono text-[10px] text-[#7E7E76]">
-                      Target Repo / Channel
+                      {conn.id === 'github'
+                        ? 'Target repo (owner/repo)'
+                        : conn.id === 'linear'
+                          ? 'Linear team key'
+                          : 'Channel label'}
                     </label>
                     <input
                       type="text"
                       value={acct.target}
+                      placeholder={TARGET_PLACEHOLDER[conn.id]}
                       onChange={(e) =>
                         updateAccountTarget(conn.id, { target: e.target.value })
                       }
                       aria-label={`${conn.name} target`}
-                      className="mt-1 w-full rounded-lg border border-[#2B2B26] bg-[#111110] px-2.5 py-1.5 font-mono text-xs text-[#F1F1EC] focus:border-[#B3DF5B] focus:outline-none"
+                      className="mt-1 w-full rounded-lg border border-[#2B2B26] bg-[#111110] px-2.5 py-1.5 font-mono text-xs text-[#F1F1EC] placeholder-[#65655E] focus:border-[#B3DF5B] focus:outline-none"
                     />
                   </div>
                 </div>
@@ -446,6 +444,10 @@ export function AppsHubView({
           })}
         </div>
 
+        <div className="mb-3">
+          <AdminTokenField />
+        </div>
+
         {/* LIVE DISPATCH RECEIPTS LOG (Shows immediate proof when user posts to GitHub/Slack/Discord/Linear) */}
         {(receipts.length > 0 || dispatchError) && (
           <div
@@ -455,10 +457,10 @@ export function AppsHubView({
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-semibold text-[#B3DF5B]">
                 <CheckCircle2 className="h-4 w-4" />
-                <span>Live Dispatch Delivery Receipts ({receipts.length})</span>
+                <span>Dispatch Receipts ({receipts.length})</span>
               </div>
               <span className="font-mono text-[10.5px] text-[#8E8E86]">
-                Verified outbound War Room dispatches
+                Results returned by each provider API
               </span>
             </div>
 
@@ -477,26 +479,44 @@ export function AppsHubView({
                       <span className="rounded bg-[#222D15] px-1.5 py-0.5 font-bold uppercase text-[#B3DF5B]">
                         {r.provider}
                       </span>
-                      <span className="font-semibold text-[#F5F5F0]">
-                        {r.target}
-                      </span>
-                      <span className="text-[#7D7D75]">{r.dispatchId}</span>
-                      {r.liveWebhookDelivered ? (
-                        <span className="rounded border border-[#2E5B32] bg-[#132816] px-1.5 py-0.5 text-[9.5px] font-bold text-[#86EFAC]">
-                          LIVE WEBHOOK DELIVERED
-                        </span>
-                      ) : (
-                        <span className="rounded border border-[#4E421B] bg-[#241E0E] px-1.5 py-0.5 text-[9.5px] font-bold text-[#FCD34D]">
-                          SIMULATED DRY-RUN
+                      {r.target && (
+                        <span className="font-semibold text-[#F5F5F0]">
+                          {r.target}
                         </span>
                       )}
+                      <span className="text-[#7D7D75]">{r.dispatchId}</span>
+                      <span
+                        className={`rounded border px-1.5 py-0.5 text-[9.5px] font-bold ${
+                          r.status === 'delivered'
+                            ? 'border-[#2E5B32] bg-[#132816] text-[#86EFAC]'
+                            : r.status === 'not_configured'
+                              ? 'border-[#4E421B] bg-[#241E0E] text-[#FCD34D]'
+                              : 'border-[#5B2E2E] bg-[#281313] text-[#FCA5A5]'
+                        }`}
+                      >
+                        {r.status === 'delivered'
+                          ? 'DELIVERED'
+                          : r.status === 'not_configured'
+                            ? 'NOT CONFIGURED'
+                            : 'FAILED'}
+                      </span>
                     </div>
                     <p className="mt-1 text-[11.5px] text-[#D0D8C0]">
-                      {r.receiptNote}
+                      {r.detail}
                     </p>
+                    {r.externalUrl && (
+                      <a
+                        href={r.externalUrl}
+                        target="_blank"
+                        rel="noreferrer noopener"
+                        className="mt-1 inline-block break-all font-mono text-[11px] text-[#7DD3FC] underline"
+                      >
+                        {r.externalUrl}
+                      </a>
+                    )}
                   </div>
                   <span className="shrink-0 font-mono text-[10px] text-[#86EFAC]">
-                    {r.timestamp}
+                    {r.timestamp.slice(11, 19)} UTC
                   </span>
                 </div>
               ))}
@@ -878,15 +898,20 @@ export function AppsHubView({
                     GitHub Pull Request &amp; Patch Studio
                   </h2>
                   <span className="rounded bg-[#202914] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#B3DF5B]">
-                    {accounts.github.target}
+                    {accounts.github.target || 'owner/repo'}
                   </span>
                 </div>
                 <p className="mt-0.5 text-xs text-[#95958D]">
                   Preview the generated Pull Request card and open a live PR directly on{' '}
                   <span className="font-mono text-[#B3DF5B]">
-                    {accounts.github.target}
+                    {accounts.github.target || 'owner/repo'}
                   </span>
                   .
+                </p>
+                <p className="mt-1 text-[11px] text-[#95958D]">
+                  Artifact only: the PR adds the patch under{' '}
+                  <span className="font-mono">.chimeraops/patches/</span> and does not change source
+                  files. Apply it with <span className="font-mono">git apply</span>.
                 </p>
               </div>
 
@@ -964,10 +989,6 @@ export function AppsHubView({
                 <span className="text-[#B3DF5B]">
                   Caveman + Headroom Token Optimizer: VERIFIED
                 </span>
-                <span className="text-[#4E4E46]">·</span>
-                <span className="text-[#7DD3FC]">
-                  Author: {accounts.github.handle}
-                </span>
               </div>
             </div>
 
@@ -1011,7 +1032,7 @@ export function AppsHubView({
                   Slack &amp; Discord War Room Broadcaster
                 </h2>
                 <p className="mt-0.5 text-xs text-[#95958D]">
-                  Preview the formatted Block Kit card, optionally paste a real Slack/Discord Webhook URL, and dispatch directly from here.
+                  Preview the formatted Block Kit card, paste a Slack/Discord Webhook URL (or set SLACK_WEBHOOK_URL / DISCORD_WEBHOOK_URL on the server), and dispatch directly from here.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -1022,7 +1043,7 @@ export function AppsHubView({
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#B3DF5B] px-3.5 py-2 text-xs font-semibold text-[#141413] hover:bg-[#C3EC73]"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  <span>Post to Slack ({accounts.slack.target})</span>
+                  <span>Post to Slack </span>
                 </button>
                 <button
                   type="button"
@@ -1031,7 +1052,7 @@ export function AppsHubView({
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#384722] bg-[#1D2513] px-3.5 py-2 text-xs font-semibold text-[#B3DF5B] hover:border-[#B3DF5B]"
                 >
                   <Globe className="h-3.5 w-3.5" />
-                  <span>Post to Discord ({accounts.discord.target})</span>
+                  <span>Post to Discord </span>
                 </button>
                 <button
                   type="button"
@@ -1056,7 +1077,7 @@ export function AppsHubView({
                     Visual War Room Message Preview
                   </span>
                   <span className="font-mono text-[10px] text-[#7DD3FC]">
-                    {accounts.slack.target} · {accounts.discord.target}
+                    Slack · Discord
                   </span>
                 </div>
 
@@ -1094,7 +1115,7 @@ export function AppsHubView({
                   <label className="flex items-center gap-1.5 font-mono text-[10.5px] text-[#9A9A92]">
                     <Link2 className="h-3.5 w-3.5 text-[#B3DF5B]" />
                     <span>
-                      Optional Live Slack / Discord Webhook URL (posts directly if provided)
+                      Slack / Discord Webhook URL (overrides the server secret)
                     </span>
                   </label>
                   <input
