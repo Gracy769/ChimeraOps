@@ -4,7 +4,13 @@ inclusion: always
 # Structure
 
 ```
-server.ts                 Express API + Vite middleware (current runtime)
+server.ts                 Thin local entry: shared Hono app + Vite middleware (dev) or dist/ (prod)
+worker/                   Cloudflare Worker and shared API (Hono)
+  index.ts, app.ts, env.ts  Worker entry, app factory, Env type
+  routes/                 health, hermes, warroom, apps
+  lib/                    gemini, execute (SSE pipeline), demo, hermes cache, rateLimit, http
+  app.test.ts             app.request() tests
+wrangler.jsonc            Worker config (assets, vars, KV and D1 placeholders)
 index.html, vite.config.ts, tsconfig.json
 src/
   main.tsx, App.tsx       React entry and app shell, SSE client state
@@ -26,11 +32,11 @@ src/
 .kiro/                    Steering, specs, hooks (tracked in git)
 ```
 
-## server.ts routes
+## API routes (worker/routes)
 `GET /api/health`, `GET /api/hermes/marketplace`, `POST /api/hermes/install`, `POST /api/warroom/execute-stream` (SSE), `POST /api/warroom/analyze`, `POST /api/warroom/diagnose`, `POST /api/warroom/chat`, `POST /api/apps/dispatch`.
 
 ## Where new code goes
-- Worker entry: `worker/index.ts` (Hono app), routes mirrored from `server.ts`.
+- API routes: `worker/routes/*.ts`. `server.ts` only hosts them locally.
 - Integration clients (fetch-based, runtime agnostic): `src/integrations/{github,linear,slack,discord,e2b,neon,semanticCache}.ts`, each with a `*.test.ts` using injected `fetch`. Add the folder to the `npm test` glob.
-- Worker config: `wrangler.toml` at the repo root, D1 schema in `migrations/`.
+- Worker config: `wrangler.jsonc` at the repo root, D1 schema in `migrations/`.
 - Do not put I/O in `src/warroom/`.

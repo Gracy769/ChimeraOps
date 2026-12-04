@@ -5,7 +5,7 @@
   "version": "1",
   "when": {
     "type": "fileEdited",
-    "patterns": ["server.ts", "worker/**/*.ts", "src/integrations/*.ts", "wrangler.toml"]
+    "patterns": ["server.ts", "worker/**/*.ts", "src/integrations/*.ts", "wrangler.jsonc"]
   },
   "then": {
     "type": "askAgent",

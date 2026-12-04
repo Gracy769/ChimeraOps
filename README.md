@@ -48,11 +48,14 @@ Open **`http://localhost:3000`** in your browser.
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Starts the Express + Vite full-stack server on port `3000` |
-| `npm test` | Runs all unit and property-based invariant test suites (`src/warroom/*.test.ts`) via Node's native test runner |
+| `npm run dev` | Starts the Hono API (shared with the Cloudflare Worker) + Vite on port `3000` |
+| `npm test` | Runs all unit and property-based invariant test suites (`src/warroom/*.test.ts`, `worker/*.test.ts`) via Node's native test runner |
 | `npm run lint` | Runs strict TypeScript typechecking (`tsc --noEmit`) |
 | `npm run build` | Builds the production client bundle into `dist/` |
 | `npm run start:prod` | Serves the production build and `/api/*` routes on port `3000` |
+| `npm run cf:dev` | Builds, then runs the Worker locally with `wrangler dev` |
+| `npm run cf:deploy` | Builds and deploys to Cloudflare Workers (see `wrangler.jsonc` for KV/D1 setup and `wrangler secret put GEMINI_API_KEY`) |
+| `npm run cf:types` | Generates Worker binding types |
 
 ---
 

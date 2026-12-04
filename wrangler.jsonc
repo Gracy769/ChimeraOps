@@ -1,0 +1,38 @@
+{
+  // Cloudflare Worker config for ChimeraOps. Deploy with: npm run cf:deploy
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chimeraops",
+  "main": "worker/index.ts",
+  "compatibility_date": "2025-09-01",
+  "compatibility_flags": ["nodejs_compat"],
+
+  // Serves the Vite build (dist/). API routes always hit the Worker first; every other path is
+  // served from assets with a single-page-app fallback to index.html.
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+
+  // Non-secret defaults. Secrets (GEMINI_API_KEY, GITHUB_TOKEN, ...) are set with:
+  //   npx wrangler secret put GEMINI_API_KEY
+  "vars": {
+    "GEMINI_MODEL": "gemini-2.5-flash",
+    "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",
+    "RATE_LIMIT_PER_MIN": "25"
+  },
+
+  // KV: rate limiter + Hermes marketplace cache. Optional, the Worker falls back to per-isolate
+  // memory when it is absent. Create it, then replace the id below:
+  //   npx wrangler kv namespace create KV
+  // "kv_namespaces": [{ "binding": "KV", "id": "<paste-id-from-command>" }],
+
+  // D1: reserved for persistence features. Create it, then replace the id below:
+  //   npx wrangler d1 create chimeraops
+  // "d1_databases": [
+  //   { "binding": "DB", "database_name": "chimeraops", "database_id": "<paste-id-from-command>" }
+  // ],
+
+  "observability": { "enabled": true }
+}

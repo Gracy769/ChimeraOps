@@ -1,0 +1,45 @@
+/**
+ * Runtime-agnostic environment contract shared by the Cloudflare Worker and the local Node server.
+ * Minimal structural types are used for bindings so the same code type-checks under the DOM lib
+ * used by the Vite client and under the Workers runtime.
+ */
+export interface KVLike {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
+}
+
+export interface AssetsLike {
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface Env {
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  GEMINI_FALLBACK_MODEL?: string;
+  DEMO_MODE?: string;
+  RATE_LIMIT_PER_MIN?: string;
+  GITHUB_TOKEN?: string;
+  /** KV namespace used for the rate limiter and the Hermes marketplace cache. Optional. */
+  KV?: KVLike;
+  /** D1 database binding (reserved for persistence features). Optional. */
+  DB?: unknown;
+  /** Static asset binding that serves the Vite build output (dist). Optional locally. */
+  ASSETS?: AssetsLike;
+}
+
+export type AppEnv = { Bindings: Env };
+
+export const MAX_PROMPT_CHARS = 8_000;
+export const RATE_LIMIT_WINDOW_MS = 60_000;
+
+export function getRateLimitMax(env: Env): number {
+  return Math.max(5, Number(env.RATE_LIMIT_PER_MIN) || 25);
+}
+
+export function getPrimaryModel(env: Env): string {
+  return env.GEMINI_MODEL || 'gemini-2.5-flash';
+}
+
+export function getFallbackModel(env: Env): string {
+  return env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
+}
