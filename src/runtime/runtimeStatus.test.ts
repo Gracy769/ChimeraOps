@@ -67,8 +67,26 @@ test('restore: kind and workId from D1 are kept instead of forcing real', async 
     new Response(
       JSON.stringify({
         conversations: [
-          { id: 'a', title: 'A', incidentId: null, kind: 'incident', status: 'active', updatedAt: 'x', messages: [] },
-          { id: 'b', title: 'B', incidentId: null, kind: 'real', workId: 'w9', status: 'active', updatedAt: 'x', messages: [] },
+          {
+            id: 'a',
+            title: 'A',
+            incidentId: null,
+            kind: 'incident',
+            status: 'active',
+            updatedAt: 'x',
+            messages: [],
+          },
+          {
+            id: 'b',
+            title: 'B',
+            incidentId: null,
+            kind: 'real',
+            workId: 'w9',
+            work: { id: 'w9', prompt: 'work prompt', finalOutput: 'deliverable' },
+            status: 'active',
+            updatedAt: 'x',
+            messages: [],
+          },
         ],
       }),
       { status: 200 }
@@ -78,9 +96,11 @@ test('restore: kind and workId from D1 are kept instead of forcing real', async 
   const b = out.find((c) => c.id === 'b');
   assert.equal(b?.kind, 'real');
   assert.equal(b?.workId, 'w9');
+  assert.equal(b?.incidentId, null);
+  assert.deepEqual(b?.work, { id: 'w9', prompt: 'work prompt', finalOutput: 'deliverable' });
 });
 
-test('push: a 4xx response is not retried until the conversation changes', async () => {
+test('push: a 4xx response clears the fingerprint so the next push retries', async () => {
   g.window = { localStorage: { getItem: () => null, setItem: () => undefined } };
   let puts = 0;
   globalThis.fetch = (async (url: string, init?: RequestInit) => {
@@ -93,7 +113,7 @@ test('push: a 4xx response is not retried until the conversation changes', async
   await refreshRuntimeStatus();
   await pushConversations([conv('no-retry-1')]);
   await pushConversations([conv('no-retry-1')]);
-  assert.equal(puts, 1);
+  assert.equal(puts, 2);
 });
 
 test('startup sync pushes local conversations once D1 is known, then restores remote ones', async () => {

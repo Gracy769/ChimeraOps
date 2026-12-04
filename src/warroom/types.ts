@@ -290,7 +290,7 @@ export interface ConversationSummary {
   id: string;
   title: string;
   kind?: 'real' | 'incident';
-  incidentId: IncidentId;
+  incidentId: IncidentId | null;
   workId?: string;
   updatedAt: string;
   status: 'active' | 'resolved' | 'working';

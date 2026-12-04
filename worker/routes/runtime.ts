@@ -199,12 +199,17 @@ app.put('/api/conversations/:id', rateLimitMiddleware, async (c) => {
           timestamp: typeof m.timestamp === 'string' ? m.timestamp : undefined,
         }))
     : [];
+  const serializedWork =
+    body.work && typeof body.work === 'object' && !Array.isArray(body.work)
+      ? JSON.stringify(body.work)
+      : null;
   await db.saveConversation(r.database, r.owner, {
     id,
     title: body.title,
     incidentId: isIncidentId(body.incidentId) ? body.incidentId : null,
     kind: body.kind === 'real' || body.kind === 'incident' ? body.kind : null,
     workId: typeof body.workId === 'string' ? body.workId.slice(0, 120) : null,
+    work: serializedWork && serializedWork.length <= 100_000 ? body.work : null,
     status: typeof body.status === 'string' ? body.status : 'active',
     updatedAt: new Date().toISOString(),
     messages,

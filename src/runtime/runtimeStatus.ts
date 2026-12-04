@@ -1,5 +1,5 @@
 import { useEffect, useSyncExternalStore } from 'react';
-import type { AgentMessage, ConversationSummary } from '../warroom/types';
+import type { AgentMessage, ConversationSummary, IncidentId } from '../warroom/types';
 
 /** Mirror of GET /api/runtime/status. Booleans and labels only. */
 export interface RuntimeStatus {
@@ -74,6 +74,15 @@ export function modeFor(configured: boolean | undefined): ModeLabel | null {
 
 // ── D1 conversation sync (best effort, localStorage stays the source of truth offline) ──────────
 const CLIENT_ID_KEY = 'chimeraops_client_id_v1';
+const INCIDENT_IDS = new Set<IncidentId>([
+  'checkout-tax-crash',
+  'neon-pool-leak',
+  'redis-cache-poison',
+]);
+
+function getIncidentId(value: string | null): IncidentId | null {
+  return value && INCIDENT_IDS.has(value as IncidentId) ? (value as IncidentId) : null;
+}
 
 /** Random per page load. Used only when localStorage is blocked, so visitors never share one id. */
 let memoryClientId: string | null = null;
@@ -116,6 +125,7 @@ export async function pushConversations(conversations: ConversationSummary[]): P
           incidentId: c.incidentId,
           kind: c.kind ?? null,
           workId: c.workId ?? null,
+          work: c.work ?? null,
           status: c.status,
           messages: messages.map((m) => ({
             id: m.id,
@@ -128,7 +138,7 @@ export async function pushConversations(conversations: ConversationSummary[]): P
       });
       // Retry later only on transient failures. A 4xx (bad payload, rate limited) would fail the
       // same way on every state change, so it is not retried until the conversation changes.
-      if (res.status >= 500) lastPushed.delete(c.id);
+      if (!res.ok) lastPushed.delete(c.id);
     } catch {
       lastPushed.delete(c.id);
     }
@@ -149,6 +159,7 @@ export async function restoreRemoteConversations(
         incidentId: string | null;
         kind?: string | null;
         workId?: string | null;
+        work?: ConversationSummary['work'];
         status: string;
         updatedAt: string;
         messages: Array<{ id: string; role: string; handle?: string; body: string; timestamp?: string }>;
@@ -162,9 +173,10 @@ export async function restoreRemoteConversations(
         title: c.title,
         kind: c.kind === 'incident' ? ('incident' as const) : ('real' as const),
         ...(c.workId ? { workId: c.workId } : {}),
-        incidentId: (c.incidentId ?? 'checkout-tax-crash') as ConversationSummary['incidentId'],
+        incidentId: getIncidentId(c.incidentId),
         updatedAt: c.updatedAt,
         status: c.status === 'resolved' ? ('resolved' as const) : ('active' as const),
+        work: c.work ?? null,
         messages: c.messages.map(
           (m): AgentMessage => ({
             id: m.id,

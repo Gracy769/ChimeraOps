@@ -11,6 +11,7 @@ export interface ConversationRecord {
   incidentId: string | null;
   kind?: 'real' | 'incident' | null;
   workId?: string | null;
+  work?: unknown;
   status: string;
   updatedAt: string;
   messages: Array<{ id: string; role: string; handle?: string; body: string; timestamp?: string }>;
@@ -36,17 +37,21 @@ export interface DispatchReceiptRecord {
 }
 
 const MAX_MESSAGES = 60;
+const MAX_WORK_JSON_CHARS = 100_000;
 const str = (v: unknown, max: number): string => String(v ?? '').slice(0, max);
 
 export async function saveConversation(db: D1Like, owner: string, conv: ConversationRecord): Promise<void> {
   const updatedAt = conv.updatedAt || new Date().toISOString();
+  const serializedWork = conv.work == null ? null : JSON.stringify(conv.work);
+  const workJson =
+    serializedWork && serializedWork.length <= MAX_WORK_JSON_CHARS ? serializedWork : null;
   const statements = [
     db
       .prepare(
-        `INSERT INTO conversations (id, owner, title, incident_id, status, updated_at, kind, work_id)
-         VALUES (?1, ?6, ?2, ?3, ?4, ?5, ?7, ?8)
+        `INSERT INTO conversations (id, owner, title, incident_id, status, updated_at, kind, work_id, work_json)
+         VALUES (?1, ?6, ?2, ?3, ?4, ?5, ?7, ?8, ?9)
          ON CONFLICT(id) DO UPDATE SET title = ?2, incident_id = ?3, status = ?4, updated_at = ?5,
-           kind = ?7, work_id = ?8
+           kind = ?7, work_id = ?8, work_json = ?9
          WHERE conversations.owner = ?6`
       )
       .bind(
@@ -57,7 +62,8 @@ export async function saveConversation(db: D1Like, owner: string, conv: Conversa
         updatedAt,
         owner,
         conv.kind ?? null,
-        conv.workId ? str(conv.workId, 120) : null
+        conv.workId ? str(conv.workId, 120) : null,
+        workJson
       ),
     db
       .prepare('DELETE FROM messages WHERE conversation_id = ?1 AND ?2 = (SELECT owner FROM conversations WHERE id = ?1)')
@@ -87,11 +93,11 @@ export async function saveConversation(db: D1Like, owner: string, conv: Conversa
 export async function listConversations(db: D1Like, owner: string, limit = 25): Promise<ConversationRecord[]> {
   const { results = [] } = await db
     .prepare(
-      `SELECT id, title, incident_id AS incidentId, kind, work_id AS workId, status, updated_at AS updatedAt
+      `SELECT id, title, incident_id AS incidentId, kind, work_id AS workId, work_json AS workJson, status, updated_at AS updatedAt
        FROM conversations WHERE owner = ?2 ORDER BY updated_at DESC LIMIT ?1`
     )
     .bind(limit, owner)
-    .all<Omit<ConversationRecord, 'messages'>>();
+    .all<Omit<ConversationRecord, 'messages' | 'work'> & { workJson: string | null }>();
   const out: ConversationRecord[] = [];
   for (const row of results) {
     const msgs = await db
@@ -101,7 +107,16 @@ export async function listConversations(db: D1Like, owner: string, limit = 25): 
       )
       .bind(row.id)
       .all<ConversationRecord['messages'][number]>();
-    out.push({ ...row, messages: msgs.results ?? [] });
+    const { workJson, ...conversation } = row;
+    let work: unknown = null;
+    if (workJson) {
+      try {
+        work = JSON.parse(workJson);
+      } catch {
+        work = null;
+      }
+    }
+    out.push({ ...conversation, work, messages: msgs.results ?? [] });
   }
   return out;
 }

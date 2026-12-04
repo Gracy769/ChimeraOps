@@ -76,7 +76,7 @@ npx wrangler d1 create chimeraops
 npx wrangler d1 migrations apply chimeraops --remote
 ```
 
-   **Upgrading an existing deployment:** run the same command again before deploying new code. `0002_conversation_kind.sql` adds the `kind` and `work_id` columns. Without it, conversation save and list fail and persistence stops silently.
+   **Upgrading an existing deployment:** run the same command again before deploying new code. Later migrations add conversation type, work ID, and work payload columns. Without them, conversation persistence may fail or restored conversations may be incomplete.
 
 6. Set secrets. Each command prompts for the value. Skip any you do not need.
 

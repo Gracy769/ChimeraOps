@@ -135,12 +135,21 @@ export function LiveRuntimePanel({
             disabled={busy !== null}
             onClick={() =>
               run('probe', async () => {
-                const data = await callJson<{ results: EndpointProbeResult[] }>('/api/probe', {
+                const data = await callJson<{
+                  results?: EndpointProbeResult[];
+                  detail?: string;
+                  error?: string;
+                }>('/api/probe', {
                   method: 'POST',
                   headers: adminJson,
                   body: JSON.stringify({ incidentId, patched }),
                 });
-                setProbes(data.results ?? null);
+                if (!data.results) {
+                  setProbes(null);
+                  setError(data.detail ?? data.error ?? 'Probe request failed.');
+                  return;
+                }
+                setProbes(data.results);
               })
             }
           >

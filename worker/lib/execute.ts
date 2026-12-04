@@ -422,6 +422,10 @@ export async function runExecution(
           });
           content = (botResp.text ?? '').trim();
         } catch {
+          sendEvent('mode', {
+            mode: 'recorded_replay',
+            label: 'RECORDED REPLAY · specialist fallback',
+          });
           content = buildRecordedSpecialistSlice({
             personaId: persona.id,
             handle: persona.handle,

@@ -911,9 +911,11 @@ export default function App() {
       return;
     }
 
+    const incidentId = resolved.incidentId;
+    if (!incidentId) return;
     setShowIncidentSim(true);
     setState((prev) => {
-      const fresh = createInitialWarRoomState(resolved.incidentId, prev.providerId);
+      const fresh = createInitialWarRoomState(incidentId, prev.providerId);
       fresh.skills = structuredClone(prev.skills);
       fresh.plugins = structuredClone(prev.plugins);
       fresh.redisCache = structuredClone(prev.redisCache);

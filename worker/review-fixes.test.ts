@@ -183,7 +183,7 @@ test('hermes: the redirect follow-up fetch carries the abort signal', async () =
 });
 
 // 12 + 7: conversation fields
-test('conversations: unknown incidentId is normalized to null, kind and workId persist', async () => {
+test('conversations: incident association, kind, workId and work payload persist', async () => {
   const env: Env = { DB: createFakeD1() };
   const put = (id: string, extra: Record<string, unknown>) =>
     createApp().request(
@@ -196,15 +196,20 @@ test('conversations: unknown incidentId is normalized to null, kind and workId p
       env
     );
   assert.equal((await put('c1', { incidentId: 'not-real', kind: 'incident' })).status, 200);
-  assert.equal((await put('c2', { incidentId: 'checkout-tax-crash', kind: 'real', workId: 'work-1' })).status, 200);
+  const work = { id: 'work-1', prompt: 'Investigate', finalOutput: 'Fixed' };
+  assert.equal(
+    (await put('c2', { incidentId: null, kind: 'real', workId: 'work-1', work })).status,
+    200
+  );
   const list = (await (
     await createApp().request('/api/conversations', { headers: { 'x-chimera-client': CLIENT } }, env)
   ).json()) as any;
   const byId = Object.fromEntries(list.conversations.map((c: any) => [c.id, c]));
   assert.equal(byId.c1.incidentId, null);
   assert.equal(byId.c1.kind, 'incident');
-  assert.equal(byId.c2.incidentId, 'checkout-tax-crash');
+  assert.equal(byId.c2.incidentId, null);
   assert.equal(byId.c2.workId, 'work-1');
+  assert.deepEqual(byId.c2.work, work);
 });
 
 // 13: SSE heartbeat
