@@ -97,3 +97,12 @@ test('extractVirtualFiles builds incident file tree when showIncidentSim is true
   assert.ok(files[0].addedLines >= 1);
   assert.ok(files[0].removedLines >= 1);
 });
+
+test('extractVirtualFiles returns empty array by default when no code has been generated', () => {
+  const state = createInitialWarRoomState('checkout-tax-crash', 'gemini-4-hydrogen');
+  const files = extractVirtualFiles(state, false);
+  assert.equal(files.length, 0);
+  const briefing = buildNightShiftBriefing(state, false, files);
+  assert.equal(briefing.atomicCommits, 0);
+  assert.equal(briefing.handoffs.length, 0);
+});

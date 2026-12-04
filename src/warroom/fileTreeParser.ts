@@ -204,7 +204,10 @@ export function extractVirtualFiles(
 ): VirtualFileEntry[] {
   const work: RealWorkExecution | null = state.activeWork;
 
-  if (!showIncidentSim && work) {
+  if (!showIncidentSim) {
+    if (!work) {
+      return [];
+    }
     const files: VirtualFileEntry[] = [];
     const seenPaths = new Set<string>();
     const markdown = work.finalOutput || '';
@@ -321,8 +324,8 @@ export function extractVirtualFiles(
       blockIndex += 1;
     }
 
-    // Also include AI Night Shift Handoff & Executive Report as a virtual markdown file if output exists
-    if (markdown.trim()) {
+    // Also include AI Night Shift Handoff & Executive Report as a virtual markdown file only after code modules have been written
+    if (files.length > 0 && markdown.trim()) {
       const handoffPath = 'docs/night-shift/SHIFT_HANDOFF.md';
       const handoffBody = buildNightShiftHandoffMarkdown(work);
       const diffInfo = buildSynthesizedUnifiedDiff(handoffPath, '', handoffBody);
@@ -519,7 +522,18 @@ export function buildNightShiftBriefing(
   files: VirtualFileEntry[]
 ): NightShiftBriefing {
   const work = state.activeWork;
-  if (!showIncidentSim && work) {
+  if (!showIncidentSim) {
+    if (!work || files.length === 0) {
+      return {
+        roundLabel: 'Standby · No code changes yet',
+        deSloppifyStatus: 'CLEAN',
+        slopRemovedCount: 0,
+        atomicCommits: 0,
+        handoffs: [],
+        guardrailRules: [],
+      };
+    }
+
     const handoffs = work.stages.map((st, idx) => {
       const nextAgent =
         idx + 1 < work.stages.length
