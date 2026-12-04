@@ -13,6 +13,7 @@ import {
   classifyPromptHeuristic,
   normalizeRouteDecision,
   selectRelevantSkills,
+  shouldPrefetchSwarmPlan,
   shouldRunFullSwarm,
 } from '../../src/warroom/taskRouter.ts';
 import {
@@ -43,6 +44,56 @@ import {
 } from './gemini.ts';
 
 export type SendEvent = (event: string, payload: unknown) => void;
+
+type GeneratedText = { text?: string };
+
+function requestManagerPlan(
+  env: Env,
+  ai: ReturnType<typeof getGeminiClient>,
+  prompt: string,
+  route?: RouteDecision
+): Promise<GeneratedText> {
+  const contents = [
+    `${prompt ? `USER REQUEST:\n${prompt}` : ''}`,
+    route
+      ? `Classified workflow: ${route.workflow} (${route.complexity}, ${route.mode} mode).`
+      : '',
+    'Decompose this request into a root 1-word topic, pick 1-3 relevant managers, and assign ONLY the 2-4 truly relevant specialist personas with crisp 1-word topicWord tags.',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
+  return generateWithFallback(env, ai, {
+    contents,
+    config: {
+      systemInstruction: MANAGER_DECOMPOSITION_SYSTEM_PROMPT,
+      thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+      responseMimeType: 'application/json',
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          rootTopic: { type: Type.STRING },
+          managers: { type: Type.ARRAY, items: { type: Type.STRING } },
+          coordinationNote: { type: Type.STRING },
+          assignments: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                personaId: { type: Type.STRING },
+                managerId: { type: Type.STRING },
+                topicWord: { type: Type.STRING },
+                subtask: { type: Type.STRING },
+              },
+              required: ['personaId', 'managerId', 'topicWord', 'subtask'],
+            },
+          },
+        },
+        required: ['rootTopic', 'managers', 'coordinationNote', 'assignments'],
+      },
+    },
+  });
+}
 
 /**
  * Multi-agent execution pipeline. Emits SSE events through `sendEvent` (route, plan, skill_broker,
@@ -145,9 +196,12 @@ export async function runExecution(
 
     // ── STAGE 0: 12-WORKFLOW REQUEST CLASSIFIER ─────────────────────────────
     let route: RouteDecision | null = classifyPromptHeuristic(userPrompt, overrideMode);
+    let prefetchedPlan: Promise<
+      { response: GeneratedText; error?: never } | { response?: never; error: unknown }
+    > | null = null;
 
     if (!route) {
-      const routerResp = await generateWithFallback(env, ai, {
+      const routerRequest = generateWithFallback(env, ai, {
         contents: userPrompt,
         config: {
           systemInstruction: CHIMERA_ROUTER_SYSTEM_PROMPT,
@@ -175,6 +229,14 @@ export async function runExecution(
           },
         },
       });
+      // For explicit technical build/fix prompts, overlap manager planning with routing.
+      // Both model calls and their quality settings stay unchanged; only the wait is shorter.
+      if (shouldPrefetchSwarmPlan(userPrompt, overrideMode ?? 'balanced')) {
+        prefetchedPlan = requestManagerPlan(env, ai, `${recentContext}${userPrompt}`)
+          .then((response) => ({ response }))
+          .catch((error: unknown) => ({ error }));
+      }
+      const routerResp = await routerRequest;
       const parsedRoute = JSON.parse((routerResp.text ?? '{}').trim()) as Record<string, unknown>;
       route = normalizeRouteDecision(parsedRoute, userPrompt, overrideMode);
     }
@@ -293,43 +355,12 @@ export async function runExecution(
     // ── STAGE 1: MANAGER COUNCIL DECOMPOSITION (Select ONLY Relevant Bots) ──
     let swarmPlan: SwarmExecutionPlan;
     try {
-      const planResp = await generateWithFallback(env, ai, {
-        contents: [
-          `${recentContext}USER REQUEST:\n${effectivePrompt}`,
-          `Classified workflow: ${route.workflow} (${route.complexity}, ${route.mode} mode).`,
-          'Decompose this request into a root 1-word topic, pick 1-3 relevant managers, and assign ONLY the 2-4 truly relevant specialist personas with crisp 1-word topicWord tags.',
-        ].join('\n\n'),
-        config: {
-          systemInstruction: MANAGER_DECOMPOSITION_SYSTEM_PROMPT,
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: Type.OBJECT,
-            properties: {
-              rootTopic: { type: Type.STRING },
-              managers: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              coordinationNote: { type: Type.STRING },
-              assignments: {
-                type: Type.ARRAY,
-                items: {
-                  type: Type.OBJECT,
-                  properties: {
-                    personaId: { type: Type.STRING },
-                    managerId: { type: Type.STRING },
-                    topicWord: { type: Type.STRING },
-                    subtask: { type: Type.STRING },
-                  },
-                  required: ['personaId', 'managerId', 'topicWord', 'subtask'],
-                },
-              },
-            },
-            required: ['rootTopic', 'managers', 'coordinationNote', 'assignments'],
-          },
-        },
-      });
+      const planResult = prefetchedPlan
+        ? await prefetchedPlan
+        : { response: await requestManagerPlan(env, ai, `${recentContext}${effectivePrompt}`, route) };
+      if (planResult.error) throw planResult.error;
+      if (!planResult.response) throw new Error('Manager planning returned no response.');
+      const planResp = planResult.response;
       const parsedPlan = JSON.parse((planResp.text ?? '{}').trim()) as Record<string, unknown>;
       swarmPlan = normalizeSwarmPlan(parsedPlan, effectivePrompt, route.workflow, route.mode);
     } catch {

@@ -6,6 +6,7 @@ import {
   normalizeRouteDecision,
   parseHermesSkillMarkdown,
   selectRelevantSkills,
+  shouldPrefetchSwarmPlan,
   shouldRunFullSwarm,
   validateSafeSkillUrl,
 } from './taskRouter';
@@ -61,6 +62,14 @@ test('shouldRunFullSwarm routes trivial/fast to direct lane and substantive task
   assert.equal(shouldRunFullSwarm('research', 'balanced'), true);
   assert.equal(shouldRunFullSwarm('chat', 'balanced'), false);
   assert.equal(shouldRunFullSwarm('chat', 'max'), true);
+});
+
+test('shouldPrefetchSwarmPlan overlaps only explicit technical work outside fast mode', () => {
+  assert.equal(shouldPrefetchSwarmPlan('build a 3d model of a car', 'balanced'), true);
+  assert.equal(shouldPrefetchSwarmPlan('debug the checkout API timeout', 'max'), true);
+  assert.equal(shouldPrefetchSwarmPlan('build a 3d model of a car', 'fast'), false);
+  assert.equal(shouldPrefetchSwarmPlan('write a poem about a car', 'balanced'), false);
+  assert.equal(shouldPrefetchSwarmPlan('tell me about your day', 'balanced'), false);
 });
 
 test('normalizeRouteDecision sanitizes unknown workflows and preserves embedded code prompts', () => {

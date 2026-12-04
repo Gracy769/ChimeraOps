@@ -202,6 +202,21 @@ export function classifyPromptHeuristic(
   return null;
 }
 
+/**
+ * Identifies clear build/fix requests whose specialist plan can be prepared while the
+ * workflow classifier runs. This overlaps model latency without changing either result.
+ */
+export function shouldPrefetchSwarmPlan(prompt: string, mode: DepthMode): boolean {
+  if (mode === 'fast') return false;
+  const hasAction =
+    /\b(build|create|implement|develop|debug|fix|refactor|design|write|generate|make)\b/i.test(prompt);
+  const hasTechnicalTarget =
+    /\b(code|app|application|website|web\s+site|api|backend|frontend|server|function|script|tool|component|feature|dashboard|workflow|integration|database|schema|query|test|bug|error|crash|3d\s+model|three\.js|blender|gltf|mesh|geometry|class|module|package|service|middleware|pipeline|architecture)\b/i.test(
+      prompt
+    );
+  return hasAction && hasTechnicalTarget;
+}
+
 const SWARM_ARENAS: ReadonlySet<WorkflowType> = new Set<WorkflowType>([
   'short_code',
   'big_code',
