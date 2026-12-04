@@ -132,7 +132,8 @@ test('POST /api/probe uses PROBE_BASE_URL through global fetch when set', async 
   try {
     const res = await post(createApp(), '/api/probe', { incidentId: 'neon-pool-leak', endpointIds: ['auth-session'] }, {
       PROBE_BASE_URL: 'https://svc.example.com',
-    });
+      ADMIN_TOKEN: 'tok',
+    }, { 'x-admin-token': 'tok' });
     assert.equal(((await res.json()) as { target: string }).target, 'custom');
     assert.deepEqual(urls, ['https://svc.example.com/api/auth/session']);
   } finally {
@@ -287,7 +288,10 @@ test('chat: second identical live request is a cache hit with no model call', as
   const body = { message: 'Why is checkout failing?' };
   // Seed what a live call would have stored, so the test needs no network.
   const cache = new SemanticCache(kv);
-  const key = await buildCacheKey({ prompt: `chat|||${body.message}` });
+  const key = await buildCacheKey({
+    prompt: `chat|||${body.message}`,
+    extra: { affectedFile: null, livePatched: false },
+  });
   await cache.store(key, body.message, [{ event: 'chat', payload: { reply: 'cached reply', assignedAgent: 'investigator', dispatchNote: '' } }]);
 
   const res = await post(createApp(), '/api/warroom/chat', { message: 'why is checkout failing' }, env);
@@ -304,7 +308,7 @@ test('chat: second identical live request is a cache hit with no model call', as
 test('execute-stream replays cached events with a cache_hit event on the live path', async () => {
   const kv = memoryKv();
   const env: Env = { GEMINI_API_KEY: 'real-key', KV: kv };
-  const key = await buildCacheKey({ prompt: 'build a thing', depthMode: 'fast' });
+  const key = await buildCacheKey({ prompt: 'build a thing', depthMode: 'fast', extra: { history: [], optimizer: null } });
   await new SemanticCache(kv).store(key, 'build a thing', [
     { event: 'route', payload: { route: { workflow: 'trivial' } } },
     { event: 'deliverable', payload: { finalOutput: 'done' } },

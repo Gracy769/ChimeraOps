@@ -863,7 +863,9 @@ export function WorkspaceView({
                 {state.geminiAnalysis && (
                   <div className="mt-2.5 rounded-lg border border-[#2D381B] bg-[#181D12] p-2.5 text-xs text-[#D8E5BE]">
                     <div className="font-mono text-[10px] font-semibold text-[#B3DF5B]">
-                      Gemini 4 Executive Audit
+                      {state.geminiAnalysis.mode === 'recorded_replay' || state.geminiAnalysis.demoMode
+                        ? 'RECORDED REPLAY: scripted audit, not a model response'
+                        : 'Gemini 4 Executive Audit'}
                     </div>
                     <p className="mt-1 leading-relaxed">
                       {state.geminiAnalysis.executiveSummary}

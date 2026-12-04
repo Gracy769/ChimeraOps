@@ -75,16 +75,24 @@ export function modeFor(configured: boolean | undefined): ModeLabel | null {
 // ── D1 conversation sync (best effort, localStorage stays the source of truth offline) ──────────
 const CLIENT_ID_KEY = 'chimeraops_client_id_v1';
 
+/** Random per page load. Used only when localStorage is blocked, so visitors never share one id. */
+let memoryClientId: string | null = null;
+
+function randomClientId(): string {
+  return (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '').slice(0, 40);
+}
+
 export function getClientId(): string {
   try {
     let id = window.localStorage.getItem(CLIENT_ID_KEY);
     if (!id || !/^[A-Za-z0-9_-]{16,64}$/.test(id)) {
-      id = (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, '').slice(0, 40);
+      id = randomClientId();
       window.localStorage.setItem(CLIENT_ID_KEY, id);
     }
     return id;
   } catch {
-    return 'anonymous-session-id-0000';
+    memoryClientId ??= randomClientId();
+    return memoryClientId;
   }
 }
 
@@ -100,12 +108,14 @@ export async function pushConversations(conversations: ConversationSummary[]): P
     if (lastPushed.get(c.id) === fingerprint || messages.length === 0) continue;
     lastPushed.set(c.id, fingerprint);
     try {
-      await fetch(`/api/conversations/${encodeURIComponent(c.id)}`, {
+      const res = await fetch(`/api/conversations/${encodeURIComponent(c.id)}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json', ...clientHeaders() },
         body: JSON.stringify({
           title: c.title,
           incidentId: c.incidentId,
+          kind: c.kind ?? null,
+          workId: c.workId ?? null,
           status: c.status,
           messages: messages.map((m) => ({
             id: m.id,
@@ -116,6 +126,7 @@ export async function pushConversations(conversations: ConversationSummary[]): P
           })),
         }),
       });
+      if (!res.ok) lastPushed.delete(c.id);
     } catch {
       lastPushed.delete(c.id);
     }
@@ -134,6 +145,8 @@ export async function restoreRemoteConversations(
         id: string;
         title: string;
         incidentId: string | null;
+        kind?: string | null;
+        workId?: string | null;
         status: string;
         updatedAt: string;
         messages: Array<{ id: string; role: string; handle?: string; body: string; timestamp?: string }>;
@@ -145,7 +158,8 @@ export async function restoreRemoteConversations(
       .map((c) => ({
         id: c.id,
         title: c.title,
-        kind: 'real' as const,
+        kind: c.kind === 'incident' ? ('incident' as const) : ('real' as const),
+        ...(c.workId ? { workId: c.workId } : {}),
         incidentId: (c.incidentId ?? 'checkout-tax-crash') as ConversationSummary['incidentId'],
         updatedAt: c.updatedAt,
         status: c.status === 'resolved' ? ('resolved' as const) : ('active' as const),

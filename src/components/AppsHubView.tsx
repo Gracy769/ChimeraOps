@@ -908,6 +908,11 @@ export function AppsHubView({
                   </span>
                   .
                 </p>
+                <p className="mt-1 text-[11px] text-[#95958D]">
+                  Artifact only: the PR adds the patch under{' '}
+                  <span className="font-mono">.chimeraops/patches/</span> and does not change source
+                  files. Apply it with <span className="font-mono">git apply</span>.
+                </p>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

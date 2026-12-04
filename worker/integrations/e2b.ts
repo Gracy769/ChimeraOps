@@ -26,6 +26,36 @@ export type SandboxRunResult =
 const API = 'https://api.e2b.app';
 const ENVD_PORT = 49983;
 const MAX_OUTPUT = 20_000;
+/** Raw Connect stream cap. Frames carry base64 JSON, so this is well above MAX_OUTPUT chars of text. */
+export const MAX_STREAM_BYTES = 200_000;
+
+/** Reads a response body up to `max` bytes. Cancels the stream and reports `exceeded` past the cap. */
+export async function readCapped(
+  res: Response,
+  max: number
+): Promise<{ bytes: Uint8Array; exceeded: boolean }> {
+  if (!res.body) return { bytes: new Uint8Array(0), exceeded: false };
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > max) {
+      await reader.cancel().catch(() => undefined);
+      return { bytes: new Uint8Array(0), exceeded: true };
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { bytes, exceeded: false };
+}
 
 interface CreatedSandbox {
   sandboxID: string;
@@ -137,7 +167,16 @@ export async function runInE2bSandbox(
     let stderr = '';
     let exitCode: number | null = null;
     let endError = '';
-    for (const frame of parseConnectStream(new Uint8Array(await runRes.arrayBuffer()))) {
+    const capped = await readCapped(runRes, MAX_STREAM_BYTES);
+    if (capped.exceeded) {
+      return {
+        status: 'failed',
+        provider: 'e2b',
+        sandboxId: sandbox.sandboxID,
+        detail: `E2B output exceeded ${MAX_STREAM_BYTES} bytes. The stream was aborted. Reduce the output of the command.`,
+      };
+    }
+    for (const frame of parseConnectStream(capped.bytes)) {
       const ev = (frame as { event?: Record<string, any>; error?: { message?: string } }).event;
       const err = (frame as { error?: { message?: string } }).error;
       if (err?.message) endError = err.message;

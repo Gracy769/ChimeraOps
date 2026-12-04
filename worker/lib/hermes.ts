@@ -173,7 +173,6 @@ export async function fetchSkillMarkdownWithSafeRedirect(
         'User-Agent': 'chimeraops-warroom/1.0',
       },
     });
-    clearTimeout(timeout);
 
     if (resp.status >= 300 && resp.status < 400) {
       const location = resp.headers.get('location') ?? '';
@@ -186,6 +185,7 @@ export async function fetchSkillMarkdownWithSafeRedirect(
         };
       }
       const hopResp = await fetch(hopCheck.fetchUrl, {
+        signal: controller.signal,
         redirect: 'error',
         headers: { 'User-Agent': 'chimeraops-warroom/1.0' },
       });

@@ -11,6 +11,12 @@ import { buildCacheKey, SemanticCache, type CachedEvent } from '../services/sema
 
 const app = new Hono<AppEnv>();
 
+/** SSE comment frames keep proxies and browsers from closing an idle stream. */
+let heartbeatMs = 15_000;
+export function setSseHeartbeatMsForTests(ms: number): void {
+  heartbeatMs = ms;
+}
+
 
 /**
  * Streaming Multi-Agent Execution Endpoint (SSE).
@@ -38,6 +44,13 @@ app.post('/api/warroom/execute-stream', rateLimitMiddleware, async (c) => {
         });
     };
 
+    const heartbeat = setInterval(() => {
+      if (aborted) return;
+      chain = chain.then(() => stream.write(': keep-alive\n\n')).catch(() => {
+        aborted = true;
+      });
+    }, heartbeatMs);
+
     const live = !isDemoModeEnabled(env);
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     const cache = new SemanticCache(env?.KV);
@@ -49,6 +62,13 @@ app.post('/api/warroom/execute-stream', rateLimitMiddleware, async (c) => {
             ? body.enabledSkills.filter((x: any) => x?.enabled).map((x: any) => String(x.name))
             : [],
           memoryFacts: Array.isArray(body.memoryFacts) ? body.memoryFacts.map(String) : [],
+          // Both change the model input (see runExecution), so both belong in the key.
+          extra: {
+            history: Array.isArray(body.conversationHistory)
+              ? body.conversationHistory.map((h: any) => [String(h?.role ?? ''), String(h?.text ?? '')])
+              : [],
+            optimizer: body.optimizerSettings ?? null,
+          },
         })
       : null;
 
@@ -93,6 +113,7 @@ app.post('/api/warroom/execute-stream', rateLimitMiddleware, async (c) => {
         await cache.store(key, prompt, recorded);
       }
     } finally {
+      clearInterval(heartbeat);
       await chain;
     }
   });
@@ -122,6 +143,7 @@ app.post('/api/warroom/analyze', rateLimitMiddleware, async (c) => {
     hardeningAction:
       'Enforce runtime Zod schema validation at the ingress boundary and keep the regression test in CI.',
     demoMode: true,
+    mode: 'recorded_replay',
   };
 
   if (isDemoModeEnabled(env)) {
@@ -164,8 +186,9 @@ app.post('/api/warroom/analyze', rateLimitMiddleware, async (c) => {
 
     const parsed = JSON.parse((response.text ?? '{}').trim());
     return c.json(parsed);
-  } catch {
-    return c.json(demoFallbackPayload);
+  } catch (err) {
+    console.error('Gemini audit failed:', err);
+    return c.json({ error: 'Gemini audit failed. No recorded fallback was substituted.' }, 502);
   }
 });
 
@@ -198,6 +221,7 @@ app.post('/api/warroom/diagnose', rateLimitMiddleware, async (c) => {
       'Isolated the crash to an unguarded nested property access and generated a minimal 2-line defensive patch.',
     reviewerNotes: 'Verified minimal diff blast radius and zero placeholder TODOs.',
     demoMode: true,
+    mode: 'recorded_replay',
   };
 
   if (isDemoModeEnabled(env)) {
@@ -245,8 +269,9 @@ app.post('/api/warroom/diagnose', rateLimitMiddleware, async (c) => {
 
     const parsed = JSON.parse((response.text ?? '{}').trim());
     return c.json(parsed);
-  } catch {
-    return c.json(demoDiagnosis);
+  } catch (err) {
+    console.error('Gemini diagnose failed:', err);
+    return c.json({ error: 'Gemini diagnosis failed. No recorded fallback was substituted.' }, 502);
   }
 });
 
@@ -281,6 +306,8 @@ app.post('/api/warroom/chat', rateLimitMiddleware, async (c) => {
   const cacheKey = await buildCacheKey({
     prompt: `chat|${incidentTitle ?? ''}|${currentStage ?? ''}|${message}`,
     memoryFacts: Array.isArray(memoryFacts) ? memoryFacts.map(String) : [],
+    // Every context field sent to the model below.
+    extra: { affectedFile: affectedFile ?? null, livePatched: Boolean(livePatched) },
   });
   const hit = await cache.lookup(cacheKey);
   if (hit) {

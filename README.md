@@ -15,14 +15,14 @@ ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally t
 | **14-persona roster** (`src/warroom/personaCatalog.ts`) | Always | Same |
 | **Hermes `SKILL.md` marketplace** | Always (SSRF-safe fetch, KV cache if bound) | Bundled fallback index if upstream is unreachable |
 | **Context optimizers** (caveman, headroom, GSD) | Always | Same |
-| **GitHub PR** (Apps Hub) | `GITHUB_TOKEN` (plus `GITHUB_ALLOWED_REPOS`) | `not_configured` receipt |
+| **GitHub PR** (Apps Hub, artifact only: adds `.chimeraops/patches/<id>.patch`, does not modify source files) | `GITHUB_TOKEN` (plus `GITHUB_ALLOWED_REPOS`) | `not_configured` receipt |
 | **Linear issue** (Apps Hub) | `LINEAR_API_KEY` | `not_configured` receipt |
 | **Slack / Discord** (Apps Hub) | `SLACK_WEBHOOK_URL` / `DISCORD_WEBHOOK_URL`, or a URL per request (host allowlisted) | `not_configured` receipt |
 | **Prompt cache** (exact match on normalized prompt, no embeddings) | `KV` binding | Per-isolate memory fallback |
 | **Conversations, incident runs, dispatch receipts** | `DB` (D1) binding | Browser localStorage only |
 | **Sandbox code execution** (`POST /api/sandbox/run`) | `E2B_API_KEY` | `not_configured`, UI labeled `RECORDED` |
 | **Database branching** (`POST /api/db/branch`) | `NEON_API_KEY` and `NEON_PROJECT_ID` | `not_configured`, UI labeled `RECORDED` |
-| **Endpoint probes** (`POST /api/probe`) | Always. Hits the built-in `/api/demo-target/*` endpoints, or `PROBE_BASE_URL` if set | n/a |
+| **Endpoint probes** (`POST /api/probe`) | Always. Hits the built-in `/api/demo-target/*` endpoints, or `PROBE_BASE_URL` if set (a custom target sends fixed POSTs, so it needs the admin token) | n/a |
 | **Guided incident story** (`INC-0304`, `INC-0419`, `INC-0512`: sandbox tests, cache list) | n/a | Local scripted data, labeled `RECORDED` |
 
 **Honest caveats**
@@ -41,7 +41,7 @@ ChimeraOps runs as a Hono app on Cloudflare Workers (the same app runs locally t
 
 ## Quick Start (local)
 
-Prerequisites: **Node.js** 20+ and **npm**.
+Prerequisites: **Node.js** 22.12+ (Wrangler requires it, and the test DB uses `node:sqlite`) and **npm**.
 
 ```bash
 npm install

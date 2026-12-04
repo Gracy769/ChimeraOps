@@ -58,12 +58,15 @@ export async function buildCacheKey(input: {
   depthMode?: string;
   skills?: string[];
   memoryFacts?: string[];
+  /** Every other input that changes the output (history, optimizer settings, context fields). */
+  extra?: unknown;
 }): Promise<string> {
   const material = JSON.stringify([
     normalizePrompt(input.prompt),
     input.depthMode ?? 'auto',
     [...(input.skills ?? [])].sort(),
     [...(input.memoryFacts ?? [])].map(normalizePrompt),
+    input.extra ?? null,
   ]);
   return KEY_PREFIX + (await sha256Hex(material));
 }

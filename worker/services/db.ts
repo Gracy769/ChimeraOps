@@ -9,6 +9,8 @@ export interface ConversationRecord {
   id: string;
   title: string;
   incidentId: string | null;
+  kind?: 'real' | 'incident' | null;
+  workId?: string | null;
   status: string;
   updatedAt: string;
   messages: Array<{ id: string; role: string; handle?: string; body: string; timestamp?: string }>;
@@ -41,12 +43,22 @@ export async function saveConversation(db: D1Like, owner: string, conv: Conversa
   const statements = [
     db
       .prepare(
-        `INSERT INTO conversations (id, owner, title, incident_id, status, updated_at)
-         VALUES (?1, ?6, ?2, ?3, ?4, ?5)
-         ON CONFLICT(id) DO UPDATE SET title = ?2, incident_id = ?3, status = ?4, updated_at = ?5
+        `INSERT INTO conversations (id, owner, title, incident_id, status, updated_at, kind, work_id)
+         VALUES (?1, ?6, ?2, ?3, ?4, ?5, ?7, ?8)
+         ON CONFLICT(id) DO UPDATE SET title = ?2, incident_id = ?3, status = ?4, updated_at = ?5,
+           kind = ?7, work_id = ?8
          WHERE conversations.owner = ?6`
       )
-      .bind(str(conv.id, 120), str(conv.title, 200), conv.incidentId, str(conv.status, 40), updatedAt, owner),
+      .bind(
+        str(conv.id, 120),
+        str(conv.title, 200),
+        conv.incidentId,
+        str(conv.status, 40),
+        updatedAt,
+        owner,
+        conv.kind ?? null,
+        conv.workId ? str(conv.workId, 120) : null
+      ),
     db
       .prepare('DELETE FROM messages WHERE conversation_id = ?1 AND ?2 = (SELECT owner FROM conversations WHERE id = ?1)')
       .bind(conv.id, owner),
@@ -75,7 +87,7 @@ export async function saveConversation(db: D1Like, owner: string, conv: Conversa
 export async function listConversations(db: D1Like, owner: string, limit = 25): Promise<ConversationRecord[]> {
   const { results = [] } = await db
     .prepare(
-      `SELECT id, title, incident_id AS incidentId, status, updated_at AS updatedAt
+      `SELECT id, title, incident_id AS incidentId, kind, work_id AS workId, status, updated_at AS updatedAt
        FROM conversations WHERE owner = ?2 ORDER BY updated_at DESC LIMIT ?1`
     )
     .bind(limit, owner)

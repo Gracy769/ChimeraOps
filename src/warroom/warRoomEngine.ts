@@ -101,7 +101,7 @@ export async function executeEndpointProbeLive(
   incidentId: IncidentId,
   patched: boolean,
   endpointId: EndpointId,
-  opts: { baseUrl: string; fetchImpl: ProbeFetch; now?: () => number }
+  opts: { baseUrl: string; fetchImpl: ProbeFetch; now?: () => number; timeoutMs?: number }
 ): Promise<EndpointProbeResult> {
   const spec = PRODUCTION_ENDPOINTS.find((e) => e.id === endpointId) ?? PRODUCTION_ENDPOINTS[0];
   const now = opts.now ?? Date.now;
@@ -124,6 +124,7 @@ export async function executeEndpointProbeLive(
         'x-chimera-patched': String(patched),
       },
       ...(spec.method === 'POST' ? { body: spec.samplePayload } : {}),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 8_000),
     });
     const latencyMs = Math.max(0, now() - started);
     const text = await res.text();

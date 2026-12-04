@@ -337,6 +337,9 @@ export interface GeminiWarRoomAnalysis {
   patchVerificationNote: string;
   executiveSummary: string;
   hardeningAction: string;
+  /** Set by the Worker when the audit is a recorded replay, not a model response. */
+  mode?: 'recorded_replay';
+  demoMode?: boolean;
 }
 
 export interface WarRoomState {

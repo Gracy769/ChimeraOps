@@ -32,3 +32,7 @@ Today `POST /api/apps/dispatch` (`server.ts`) only delivers to Slack and Discord
 | Neon branching | `NEON_API_KEY`, `NEON_PROJECT_ID` | Branch step marked `not_run` |
 | Endpoint probes | none (target URLs from config) | Not applicable, probes are real |
 | Gemini | `GEMINI_API_KEY` | Existing demo mode, labeled recorded |
+
+10. WHEN a custom `PROBE_BASE_URL` is configured, THE SYSTEM SHALL require the admin token for `POST /api/probe`, and SHALL reject empty or unknown `endpointIds` with 400.
+11. THE GitHub dispatch SHALL be labeled artifact only: it commits a patch file and SHALL NOT modify source files.
+12. IF a live Gemini call fails, THEN THE SYSTEM SHALL return an explicit error and SHALL NOT substitute a recorded payload without marking it `recorded_replay`.

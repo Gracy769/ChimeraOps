@@ -150,6 +150,10 @@ export default function App() {
     }
   }, [state.skills]);
 
+  // Latest conversations for the one-off push once runtime status resolves (see below).
+  const conversationsRef = useRef(state.conversations);
+  conversationsRef.current = state.conversations;
+
   // Persist saved conversations across reloads
   useEffect(() => {
     saveConversations(state.conversations);
@@ -161,6 +165,8 @@ export default function App() {
     let cancelled = false;
     void refreshRuntimeStatus().then(async () => {
       if (!getRuntimeSnapshot().status?.d1.configured) return;
+      // The push above returns early while status is unknown. Retry once it is known.
+      void pushConversations(conversationsRef.current);
       const remote = await restoreRemoteConversations([]);
       if (cancelled || remote.length === 0) return;
       setState((prev) => {

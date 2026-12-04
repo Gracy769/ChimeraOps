@@ -23,7 +23,11 @@ export function parseRepo(target: string | undefined): { owner: string; repo: st
   return { owner: m[1], repo: m[2] };
 }
 
-/** Creates a branch with the patch committed under .chimeraops/ and opens a pull request. */
+/**
+ * Creates a branch with the patch committed as a file under .chimeraops/patches/ and opens a pull
+ * request. ARTIFACT ONLY: the patch is not applied to any source file. A reviewer applies it with
+ * `git apply`.
+ */
 export async function createGithubPullRequest(
   cfg: GithubConfig,
   input: DispatchInput,
@@ -104,7 +108,7 @@ export async function createGithubPullRequest(
       title: input.title.slice(0, 250),
       head: branch,
       base: defaultBranch,
-      body: `${input.summary ?? ''}\n\nPatch: \`.chimeraops/patches/${id}.patch\`\n\nOpened by ChimeraOps.`.slice(
+      body: `${input.summary ?? ''}\n\n**Artifact only:** this PR adds the patch file \`.chimeraops/patches/${id}.patch\` and does not change any source file. Apply it with \`git apply .chimeraops/patches/${id}.patch\`.\n\nOpened by ChimeraOps.`.slice(
         0,
         4000
       ),
@@ -115,7 +119,7 @@ export async function createGithubPullRequest(
       status: 'delivered',
       provider: 'github',
       externalUrl: url,
-      detail: `Opened pull request #${pr.number} on ${owner}/${repo} from ${branch}.`,
+      detail: `Opened pull request #${pr.number} on ${owner}/${repo} from ${branch}. Artifact only: adds .chimeraops/patches/${id}.patch, source files are not modified.`,
     };
   } catch (err) {
     return failed('github', err instanceof Error ? err.message : 'GitHub request failed.');

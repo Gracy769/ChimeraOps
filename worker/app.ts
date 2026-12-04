@@ -39,8 +39,9 @@ export function createApp(): Hono<AppEnv> {
   });
 
   app.onError((err, c) => {
-    const message = err instanceof Error ? err.message : 'Internal error';
-    return c.json({ error: message }, 500);
+    // Never echo internal error text to the client. Log it server-side only.
+    console.error('Unhandled worker error:', err);
+    return c.json({ error: 'Internal server error' }, 500);
   });
 
   return app;

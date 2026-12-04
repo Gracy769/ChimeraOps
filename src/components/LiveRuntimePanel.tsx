@@ -137,7 +137,7 @@ export function LiveRuntimePanel({
               run('probe', async () => {
                 const data = await callJson<{ results: EndpointProbeResult[] }>('/api/probe', {
                   method: 'POST',
-                  headers: json,
+                  headers: adminJson,
                   body: JSON.stringify({ incidentId, patched }),
                 });
                 setProbes(data.results ?? null);

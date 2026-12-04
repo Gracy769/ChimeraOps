@@ -8,7 +8,7 @@ import { createNeonBranch, deleteNeonBranch } from '../integrations/neon.ts';
 import { runInE2bSandbox, type SandboxLanguage } from '../integrations/e2b.ts';
 import { isDemoModeEnabled } from '../lib/gemini.ts';
 import { readBody } from '../lib/http.ts';
-import { requireAdminWhenConfigured } from '../lib/auth.ts';
+import { adminDenied, requireAdminWhenConfigured } from '../lib/auth.ts';
 import { rateLimitMiddleware, sensitiveRateLimitMiddleware } from '../lib/rateLimit.ts';
 import * as db from '../services/db.ts';
 import { SemanticCache } from '../services/semanticCache.ts';
@@ -16,6 +16,11 @@ import demoTarget from './demoTarget.ts';
 
 const app = new Hono<AppEnv>();
 const hostFetch = (input: string, init?: RequestInit) => globalThis.fetch(input, init);
+
+/** Own-property check, so keys like "constructor" or "__proto__" are not accepted. */
+function isIncidentId(id: unknown): id is IncidentId {
+  return typeof id === 'string' && Object.hasOwn(INCIDENTS, id);
+}
 
 /** Opaque per-browser id used to separate visitors in D1. Not authentication. */
 function clientId(c: Context<AppEnv>): string | null {
@@ -97,7 +102,7 @@ app.post('/api/probe', rateLimitMiddleware, async (c) => {
   const env = c.env ?? {};
   const body = await readBody(c);
   const incidentId = body.incidentId as IncidentId;
-  if (!incidentId || !(incidentId in INCIDENTS)) {
+  if (!isIncidentId(incidentId)) {
     return c.json({ error: 'A valid incidentId is required.' }, 400);
   }
   const patched = body.patched === true;
@@ -105,8 +110,17 @@ app.post('/api/probe', rateLimitMiddleware, async (c) => {
   const requested: EndpointId[] = Array.isArray(body.endpointIds)
     ? (body.endpointIds.filter((id: unknown) => allIds.includes(id as EndpointId)) as EndpointId[])
     : allIds;
+  if (requested.length === 0) {
+    return c.json({ error: 'endpointIds must include at least one known endpoint id.' }, 400);
+  }
 
   const custom = env.PROBE_BASE_URL?.trim();
+  // Probes against a configured external service send fixed POSTs (for example reserve and
+  // session). That is a write-capable action against a real service, so it needs the admin token.
+  if (custom) {
+    const denied = adminDenied(c);
+    if (denied) return denied;
+  }
   const baseUrl = custom || 'http://demo-target.internal/api/demo-target';
   // Without PROBE_BASE_URL the Worker calls its own demo handlers in process. This avoids a
   // subrequest to its own hostname, which Workers can reject.
@@ -175,7 +189,9 @@ app.put('/api/conversations/:id', rateLimitMiddleware, async (c) => {
   await db.saveConversation(r.database, r.owner, {
     id,
     title: body.title,
-    incidentId: typeof body.incidentId === 'string' ? body.incidentId : null,
+    incidentId: isIncidentId(body.incidentId) ? body.incidentId : null,
+    kind: body.kind === 'real' || body.kind === 'incident' ? body.kind : null,
+    workId: typeof body.workId === 'string' ? body.workId.slice(0, 120) : null,
     status: typeof body.status === 'string' ? body.status : 'active',
     updatedAt: new Date().toISOString(),
     messages,
