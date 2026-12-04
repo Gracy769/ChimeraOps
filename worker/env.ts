@@ -8,6 +8,18 @@ export interface KVLike {
   put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
 }
 
+/** Minimal structural subset of a Cloudflare D1 database. */
+export interface D1StatementLike {
+  bind(...values: unknown[]): D1StatementLike;
+  run(): Promise<unknown>;
+  all<T = Record<string, unknown>>(): Promise<{ results?: T[] }>;
+  first<T = Record<string, unknown>>(): Promise<T | null>;
+}
+export interface D1Like {
+  prepare(sql: string): D1StatementLike;
+  batch?(statements: D1StatementLike[]): Promise<unknown>;
+}
+
 export interface AssetsLike {
   fetch(request: Request): Promise<Response>;
 }
@@ -26,8 +38,13 @@ export interface Env {
   DISCORD_WEBHOOK_URL?: string;
   /** KV namespace used for the rate limiter and the Hermes marketplace cache. Optional. */
   KV?: KVLike;
-  /** D1 database binding (reserved for persistence features). Optional. */
-  DB?: unknown;
+  E2B_API_KEY?: string;
+  NEON_API_KEY?: string;
+  NEON_PROJECT_ID?: string;
+  /** Base URL probed by POST /api/probe. Defaults to the built in /api/demo-target/* endpoints. */
+  PROBE_BASE_URL?: string;
+  /** D1 database binding for conversations, incident runs and dispatch receipts. Optional. */
+  DB?: D1Like;
   /** Static asset binding that serves the Vite build output (dist). Optional locally. */
   ASSETS?: AssetsLike;
 }

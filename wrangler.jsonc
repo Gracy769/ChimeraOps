@@ -21,17 +21,20 @@
     "GEMINI_MODEL": "gemini-2.5-flash",
     "GEMINI_FALLBACK_MODEL": "gemini-2.5-flash-lite",
     "RATE_LIMIT_PER_MIN": "25"
+    // Optional secrets: E2B_API_KEY, NEON_API_KEY, NEON_PROJECT_ID. Optional var: PROBE_BASE_URL.
   },
 
-  // KV: rate limiter + Hermes marketplace cache. Optional, the Worker falls back to per-isolate
+  // KV: rate limiter, Hermes marketplace cache and the prompt cache. Optional, the Worker falls back to per-isolate
   // memory when it is absent. Create it, then replace the id below:
   //   npx wrangler kv namespace create KV
   // "kv_namespaces": [{ "binding": "KV", "id": "<paste-id-from-command>" }],
 
-  // D1: reserved for persistence features. Create it, then replace the id below:
+  // D1: conversations, incident runs and dispatch receipts. Create it, apply the schema, then
+  // replace the id below:
   //   npx wrangler d1 create chimeraops
+  //   npx wrangler d1 migrations apply chimeraops --remote
   // "d1_databases": [
-  //   { "binding": "DB", "database_name": "chimeraops", "database_id": "<paste-id-from-command>" }
+  //   { "binding": "DB", "database_name": "chimeraops", "database_id": "<paste-id-from-command>", "migrations_dir": "migrations" }
   // ],
 
   "observability": { "enabled": true }

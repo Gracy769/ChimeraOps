@@ -10,7 +10,7 @@
     "start:prod": "NODE_ENV=production tsx server.ts",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "tsx --test src/warroom/*.test.ts worker/*.test.ts worker/integrations/*.test.ts",
+    "test": "tsx --test src/warroom/*.test.ts worker/*.test.ts worker/integrations/*.test.ts worker/services/*.test.ts",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "cf:dev": "npm run build && wrangler dev",

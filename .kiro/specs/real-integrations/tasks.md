@@ -14,12 +14,12 @@ Mapped to the task plan features. Check items off as they land.
 - [x] Update `AppsHubView.tsx` to show Live, Degraded, Error from real responses
 
 ## FEAT-005 Runtime integrations
-- [ ] Semantic cache (KV, optional Vectorize) with tests
-- [ ] D1 schema, migrations and persistence endpoints
-- [ ] E2B sandbox execution client with tests
-- [ ] Neon branch create and delete client with tests
-- [ ] Real endpoint probes replacing `executeEndpointProbe` scripted output
-- [ ] Replace browser-only digital twins in `OrchestratorSchematic.tsx` and `WorkspaceView.tsx` with server results
+- [x] Prompt cache (KV exact match on normalized prompt; no Vectorize or embeddings) with tests
+- [x] D1 schema, migrations and persistence endpoints
+- [x] E2B sandbox execution client with tests
+- [x] Neon branch create and delete client with tests
+- [x] Real endpoint probes replacing `executeEndpointProbe` scripted output
+- [x] Replace browser-only digital twins in `OrchestratorSchematic.tsx` and `WorkspaceView.tsx` with server results
 
 ## FEAT-006 Docs
 - [ ] README documents each secret and degraded behavior

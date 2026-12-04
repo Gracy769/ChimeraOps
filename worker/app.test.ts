@@ -127,7 +127,9 @@ test('execute-stream streams demo events with the SSE wire format', async () => 
     assert.match(block, /^event: [a-z_]+\ndata: \{.*\}$/s);
   }
   const names = events.map((b) => b.split('\n')[0].slice(7));
-  assert.equal(names[0], 'route');
+  assert.equal(names[0], 'mode');
+  assert.match(events[0], /"label":"RECORDED REPLAY"/);
+  assert.equal(names[1], 'route');
   assert.equal(names.at(-1), 'deliverable');
   assert.ok(names.includes('node_done'));
 });

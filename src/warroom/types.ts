@@ -186,6 +186,8 @@ export interface EndpointProbeResult {
   errorTitle?: string;
   stackTrace?: string;
   timestamp: string;
+  /** 'live' = a real HTTP request was made. 'recorded' = scripted fallback, never a real call. */
+  source?: 'live' | 'recorded';
 }
 
 export interface SandboxTestCase {

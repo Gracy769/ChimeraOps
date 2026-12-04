@@ -7,6 +7,13 @@ import { MemoryView } from './components/MemoryView';
 import { BotsView } from './components/RailSectionViews';
 import { WorkspaceView, type WorkspaceTab } from './components/WorkspaceView';
 import {
+  getRuntimeSnapshot,
+  pushConversations,
+  recordExecutionEvent,
+  refreshRuntimeStatus,
+  restoreRemoteConversations,
+} from './runtime/runtimeStatus';
+import {
   compactConversationHistory,
   DEFAULT_OPTIMIZER_SETTINGS,
   type OptimizerSettings,
@@ -146,7 +153,28 @@ export default function App() {
   // Persist saved conversations across reloads
   useEffect(() => {
     saveConversations(state.conversations);
+    void pushConversations(state.conversations);
   }, [state.conversations]);
+
+  // Pull conversations saved in Cloudflare D1 (no-op when D1 is not bound)
+  useEffect(() => {
+    let cancelled = false;
+    void refreshRuntimeStatus().then(async () => {
+      if (!getRuntimeSnapshot().status?.d1.configured) return;
+      const remote = await restoreRemoteConversations([]);
+      if (cancelled || remote.length === 0) return;
+      setState((prev) => {
+        const known = new Set(prev.conversations.map((c) => c.id));
+        const missing = remote.filter((c) => !known.has(c.id));
+        return missing.length
+          ? { ...prev, conversations: [...prev.conversations, ...missing] }
+          : prev;
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Persist work history across reloads
   useEffect(() => {
@@ -395,7 +423,9 @@ export default function App() {
           return;
         }
 
-        if (eventName === 'route') {
+        if (eventName === 'mode' || eventName === 'cache_hit') {
+          recordExecutionEvent(eventName, payload);
+        } else if (eventName === 'route') {
           const route = payload.route as RouteDecision;
           const activeSkills = Array.isArray(payload.activeSkills)
             ? (payload.activeSkills as string[])

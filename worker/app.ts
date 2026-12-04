@@ -3,6 +3,7 @@ import type { AppEnv } from './env.ts';
 import apps from './routes/apps.ts';
 import health from './routes/health.ts';
 import hermes from './routes/hermes.ts';
+import runtime from './routes/runtime.ts';
 import warroom from './routes/warroom.ts';
 
 /** Runtime-agnostic Hono app: runs on Cloudflare Workers and on Node (see server.ts). */
@@ -22,6 +23,7 @@ export function createApp(): Hono<AppEnv> {
   app.route('/', hermes);
   app.route('/', warroom);
   app.route('/', apps);
+  app.route('/', runtime);
 
   app.notFound(async (c) => {
     if (c.req.path.startsWith('/api/')) {

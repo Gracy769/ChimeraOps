@@ -4,6 +4,7 @@ import { dispatchIntegration, integrationStatus, PROVIDERS } from '../integratio
 import type { IntegrationProvider } from '../integrations/types.ts';
 import { readBody } from '../lib/http.ts';
 import { rateLimitMiddleware } from '../lib/rateLimit.ts';
+import { saveDispatchReceipt } from '../services/db.ts';
 
 const app = new Hono<AppEnv>();
 
@@ -39,6 +40,14 @@ app.post('/api/apps/dispatch', rateLimitMiddleware, async (c) => {
     target: str(body.target)?.trim() || null,
     timestamp: new Date().toISOString(),
   };
+  const owner = c.req.header('x-chimera-client')?.trim() ?? '';
+  if (c.env?.DB && /^[A-Za-z0-9_-]{16,64}$/.test(owner)) {
+    try {
+      await saveDispatchReceipt(c.env.DB, owner, receipt);
+    } catch {
+      // Persistence must not change the delivery result.
+    }
+  }
   return c.json(receipt, result.status === 'failed' ? 502 : 200);
 });
 
