@@ -5,6 +5,7 @@ import {
   pushConversations,
   refreshRuntimeStatus,
   restoreRemoteConversations,
+  syncConversationsOnLoad,
 } from './runtimeStatus.ts';
 import type { ConversationSummary } from '../warroom/types.ts';
 
@@ -77,4 +78,59 @@ test('restore: kind and workId from D1 are kept instead of forcing real', async 
   const b = out.find((c) => c.id === 'b');
   assert.equal(b?.kind, 'real');
   assert.equal(b?.workId, 'w9');
+});
+
+test('push: a 4xx response is not retried until the conversation changes', async () => {
+  g.window = { localStorage: { getItem: () => null, setItem: () => undefined } };
+  let puts = 0;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    if (String(url).includes('/api/runtime/status')) {
+      return new Response(JSON.stringify({ d1: { configured: true } }), { status: 200 });
+    }
+    if (init?.method === 'PUT') puts++;
+    return new Response('{}', { status: 429 });
+  }) as typeof fetch;
+  await refreshRuntimeStatus();
+  await pushConversations([conv('no-retry-1')]);
+  await pushConversations([conv('no-retry-1')]);
+  assert.equal(puts, 1);
+});
+
+test('startup sync pushes local conversations once D1 is known, then restores remote ones', async () => {
+  g.window = { localStorage: { getItem: () => null, setItem: () => undefined } };
+  const putIds: string[] = [];
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    const u = String(url);
+    if (u.includes('/api/runtime/status')) {
+      return new Response(JSON.stringify({ d1: { configured: true } }), { status: 200 });
+    }
+    if (init?.method === 'PUT') {
+      putIds.push(decodeURIComponent(u.split('/').pop() ?? ''));
+      return new Response('{}', { status: 200 });
+    }
+    return new Response(
+      JSON.stringify({
+        conversations: [{ id: 'remote-1', title: 'R', incidentId: null, status: 'active', updatedAt: 'x', messages: [] }],
+      }),
+      { status: 200 }
+    );
+  }) as typeof fetch;
+  const remote = await syncConversationsOnLoad(() => [conv('startup-1')]);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.deepEqual(putIds, ['startup-1']);
+  assert.deepEqual(remote.map((c) => c.id), ['remote-1']);
+});
+
+test('startup sync does nothing when D1 is not configured', async () => {
+  g.window = { localStorage: { getItem: () => null, setItem: () => undefined } };
+  let calls = 0;
+  globalThis.fetch = (async (url: string) => {
+    calls++;
+    if (String(url).includes('/api/runtime/status')) {
+      return new Response(JSON.stringify({ d1: { configured: false } }), { status: 200 });
+    }
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  assert.deepEqual(await syncConversationsOnLoad(() => [conv('startup-2')]), []);
+  assert.equal(calls, 1);
 });

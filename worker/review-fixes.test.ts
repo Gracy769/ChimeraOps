@@ -266,3 +266,49 @@ test('node >= 22.12 is declared in package.json, .nvmrc and README', () => {
   assert.match(readFileSync(new URL('../.nvmrc', import.meta.url), 'utf8'), /^22/);
   assert.match(readFileSync(new URL('../README.md', import.meta.url), 'utf8'), /Node\.js\*\* 22\.12\+/);
 });
+
+// v1 review follow-ups
+test('probe: a custom PROBE_BASE_URL uses the sensitive rate bucket', async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('{}', { status: 200 })) as typeof fetch;
+  try {
+    const env: Env = { PROBE_BASE_URL: 'https://svc.example.com', ADMIN_TOKEN: 'secret', SENSITIVE_RATE_LIMIT_PER_MIN: '2' };
+    const send = () =>
+      createApp().request(
+        '/api/probe',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'cf-connecting-ip': '5.5.5.5', 'x-admin-token': 'secret' },
+          body: JSON.stringify({ incidentId: 'checkout-tax-crash' }),
+        },
+        env
+      );
+    assert.equal((await send()).status, 200);
+    assert.equal((await send()).status, 200);
+    assert.equal((await send()).status, 429);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('hermes routes do not echo internal error text', async () => {
+  const realFetch = globalThis.fetch;
+  const realError = console.error;
+  globalThis.fetch = (async () => {
+    throw new Error('internal-secret-detail');
+  }) as typeof fetch;
+  console.error = () => undefined;
+  try {
+    const res = await post(
+      '/api/hermes/install',
+      { urlOrSlug: 'nousresearch/hermes-agent/skills/x/SKILL.md' },
+      {}
+    );
+    const text = await res.text();
+    assert.equal(res.status, 502);
+    assert.doesNotMatch(text, /internal-secret-detail/);
+  } finally {
+    globalThis.fetch = realFetch;
+    console.error = realError;
+  }
+});

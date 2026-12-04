@@ -9,7 +9,12 @@ import { runInE2bSandbox, type SandboxLanguage } from '../integrations/e2b.ts';
 import { isDemoModeEnabled } from '../lib/gemini.ts';
 import { readBody } from '../lib/http.ts';
 import { adminDenied, requireAdminWhenConfigured } from '../lib/auth.ts';
-import { rateLimitMiddleware, sensitiveRateLimitMiddleware } from '../lib/rateLimit.ts';
+import {
+  checkRateLimit,
+  getClientIp,
+  rateLimitMiddleware,
+  sensitiveRateLimitMiddleware,
+} from '../lib/rateLimit.ts';
 import * as db from '../services/db.ts';
 import { SemanticCache } from '../services/semanticCache.ts';
 import demoTarget from './demoTarget.ts';
@@ -120,6 +125,14 @@ app.post('/api/probe', rateLimitMiddleware, async (c) => {
   if (custom) {
     const denied = adminDenied(c);
     if (denied) return denied;
+    // Use the low sensitive bucket for write-capable probes of a real service.
+    const limited = await checkRateLimit(env, getClientIp(c), Date.now(), 'sensitive');
+    if (!limited.allowed) {
+      return c.json(
+        { error: `Rate limit exceeded (${limited.limit} requests/min). Wait a few seconds and retry.` },
+        429
+      );
+    }
   }
   const baseUrl = custom || 'http://demo-target.internal/api/demo-target';
   // Without PROBE_BASE_URL the Worker calls its own demo handlers in process. This avoids a

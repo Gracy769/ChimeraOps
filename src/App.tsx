@@ -7,11 +7,9 @@ import { MemoryView } from './components/MemoryView';
 import { BotsView } from './components/RailSectionViews';
 import type { WorkspaceTab } from './components/WorkspaceView';
 import {
-  getRuntimeSnapshot,
   pushConversations,
   recordExecutionEvent,
-  refreshRuntimeStatus,
-  restoreRemoteConversations,
+  syncConversationsOnLoad,
 } from './runtime/runtimeStatus';
 import {
   compactConversationHistory,
@@ -168,11 +166,7 @@ export default function App() {
   // Pull conversations saved in Cloudflare D1 (no-op when D1 is not bound)
   useEffect(() => {
     let cancelled = false;
-    void refreshRuntimeStatus().then(async () => {
-      if (!getRuntimeSnapshot().status?.d1.configured) return;
-      // The push above returns early while status is unknown. Retry once it is known.
-      void pushConversations(conversationsRef.current);
-      const remote = await restoreRemoteConversations([]);
+    void syncConversationsOnLoad(() => conversationsRef.current).then((remote) => {
       if (cancelled || remote.length === 0) return;
       setState((prev) => {
         const known = new Set(prev.conversations.map((c) => c.id));

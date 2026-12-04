@@ -46,8 +46,9 @@ app.get('/api/hermes/marketplace', async (c) => {
       skills: filtered.slice(0, 60),
     });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Hermes Marketplace sync failed.';
-    return c.json({ error: message }, 502);
+    // Log the cause server-side only. Upstream error text is not echoed to the client.
+    console.error('Hermes marketplace sync failed:', err);
+    return c.json({ error: 'Hermes Marketplace sync failed.' }, 502);
   }
 });
 
@@ -109,8 +110,8 @@ app.post('/api/hermes/install', rateLimitMiddleware, async (c) => {
 
     return c.json({ skill });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Failed to import Hermes SKILL.md.';
-    return c.json({ error: message }, 502);
+    console.error('Hermes SKILL.md import failed:', err);
+    return c.json({ error: 'Failed to import Hermes SKILL.md.' }, 502);
   }
 });
 export default app;

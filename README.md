@@ -70,11 +70,13 @@ npx wrangler d1 create chimeraops
 ```
 
 4. In `wrangler.jsonc`, uncomment `kv_namespaces` and `d1_databases` and paste the two ids.
-5. Apply the schema (`migrations/0001_init.sql`) to the remote database:
+5. Apply the schema (every file in `migrations/`) to the remote database:
 
 ```bash
 npx wrangler d1 migrations apply chimeraops --remote
 ```
+
+   **Upgrading an existing deployment:** run the same command again before deploying new code. `0002_conversation_kind.sql` adds the `kind` and `work_id` columns. Without it, conversation save and list fail and persistence stops silently.
 
 6. Set secrets. Each command prompts for the value. Skip any you do not need.
 

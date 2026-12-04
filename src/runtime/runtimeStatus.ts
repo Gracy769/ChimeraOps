@@ -126,7 +126,9 @@ export async function pushConversations(conversations: ConversationSummary[]): P
           })),
         }),
       });
-      if (!res.ok) lastPushed.delete(c.id);
+      // Retry later only on transient failures. A 4xx (bad payload, rate limited) would fail the
+      // same way on every state change, so it is not retried until the conversation changes.
+      if (res.status >= 500) lastPushed.delete(c.id);
     } catch {
       lastPushed.delete(c.id);
     }
@@ -179,4 +181,18 @@ export async function restoreRemoteConversations(
   } catch {
     return local;
   }
+}
+
+/**
+ * Startup sync once runtime status is known. The first conversation push runs before status
+ * resolves and returns early, so local conversations are pushed here, then remote ones restored.
+ * Returns the restored conversations (empty when D1 is not configured).
+ */
+export async function syncConversationsOnLoad(
+  getLocal: () => ConversationSummary[]
+): Promise<ConversationSummary[]> {
+  await refreshRuntimeStatus();
+  if (!getRuntimeSnapshot().status?.d1.configured) return [];
+  void pushConversations(getLocal());
+  return restoreRemoteConversations([]);
 }
