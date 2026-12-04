@@ -14,10 +14,14 @@ import {
 } from 'lucide-react';
 import { useRef, useState, type MouseEvent, type ReactNode, type WheelEvent } from 'react';
 import {
+  BRAIN_JAR_STICKER_IMAGE,
   FRANKENSTEIN_STICKER_IMAGE,
+  getKiroweenGhostAvatar,
   INCIDENTS,
   LAB_COIL_STICKER_IMAGE,
   PROVIDER_PROFILES,
+  SKULL_PCB_STICKER_IMAGE,
+  TESLA_HAND_STICKER_IMAGE,
 } from '../warroom/incidents';
 import { PERSONA_BY_ID } from '../warroom/personaCatalog';
 import { useRuntimeStatus } from '../runtime/runtimeStatus';
@@ -250,23 +254,46 @@ export function OrchestratorSchematic({
         </div>
 
         <div className="relative flex flex-1 flex-col items-center justify-center p-8 text-center">
-          {/* Decorative non-redirecting lab stickers (animated on hover) */}
+          {/* Decorative non-redirecting Kiroween ghost stickers (animated on hover) */}
           <img
             src={LAB_COIL_STICKER_IMAGE}
             alt=""
             aria-hidden="true"
-            className="frankenstein-sticker sticker-delay-1 select-none absolute left-8 top-8 hidden h-16 w-16 -rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-85 lg:block"
+            className="frankenstein-sticker sticker-delay-1 select-none absolute left-8 top-8 hidden h-16 w-16 -rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-90 lg:block"
+          />
+          <img
+            src={TESLA_HAND_STICKER_IMAGE}
+            alt=""
+            aria-hidden="true"
+            className="frankenstein-sticker sticker-delay-3 select-none absolute right-8 top-8 hidden h-16 w-16 rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-90 lg:block"
           />
           <img
             src={FRANKENSTEIN_STICKER_IMAGE}
             alt=""
             aria-hidden="true"
-            className="frankenstein-sticker sticker-delay-2 select-none absolute bottom-8 right-8 hidden h-16 w-16 rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-85 lg:block"
+            className="frankenstein-sticker sticker-delay-2 select-none absolute bottom-8 right-8 hidden h-16 w-16 rotate-6 rounded-2xl border border-[#2F3329] object-cover opacity-90 lg:block"
           />
 
-          <div className="max-w-lg rounded-2xl border border-[#272723] bg-[#141413]/95 p-8 shadow-[0_24px_80px_rgba(0,0,0,0.55)]">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-[#32411D] bg-[#1B2213] text-[#B3DF5B]">
-              <Zap className="h-5 w-5" />
+          <div className="max-w-lg rounded-2xl border border-[#2C3323] bg-[#141413]/95 p-8 shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+            <div className="mx-auto flex items-center justify-center gap-3">
+              <img
+                src={BRAIN_JAR_STICKER_IMAGE}
+                alt=""
+                aria-hidden="true"
+                className="frankenstein-sticker sticker-delay-1 select-none h-11 w-11 -rotate-6 rounded-xl border border-[#313B22] object-cover"
+              />
+              <img
+                src={FRANKENSTEIN_STICKER_IMAGE}
+                alt=""
+                aria-hidden="true"
+                className="frankenstein-sticker select-none h-14 w-14 rounded-2xl border border-[#B3DF5B]/50 object-cover shadow-[0_0_24px_rgba(179,223,91,0.22)]"
+              />
+              <img
+                src={SKULL_PCB_STICKER_IMAGE}
+                alt=""
+                aria-hidden="true"
+                className="frankenstein-sticker sticker-delay-2 select-none h-11 w-11 rotate-6 rounded-xl border border-[#313B22] object-cover"
+              />
             </div>
             <h2 className="mt-4 text-xl font-bold tracking-tight text-[#F5F5F0]">
               Start a job to trigger team
@@ -1150,8 +1177,16 @@ function LiveTopicSwarmCanvas({
           >
             <div>
               <div className="flex items-center justify-between gap-1">
-                <span className="font-mono text-[10.5px] font-semibold text-[#F5F5F0]">
-                  M1 · Manager{managers.length > 1 ? ` Council (${managers.length})` : ''}
+                <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px] font-semibold text-[#F5F5F0]">
+                  <img
+                    src={getKiroweenGhostAvatar(managers[0] ?? 'senior_manager')}
+                    alt=""
+                    aria-hidden="true"
+                    className={`h-4 w-4 shrink-0 rounded object-cover ${
+                      managerStatus === 'working' ? 'kiroween-ghost-working' : ''
+                    }`}
+                  />
+                  <span>M1 · Manager{managers.length > 1 ? ` Council (${managers.length})` : ''}</span>
                 </span>
                 <span className={`font-mono text-[9.5px] font-semibold ${statusTag(managerStatus).cls}`}>
                   {!plan ? 'SPLITTING' : statusTag(managerStatus).text}
@@ -1192,7 +1227,15 @@ function LiveTopicSwarmCanvas({
               className="absolute rounded-xl border border-[#324820] bg-[#141911]/95 p-2.5 text-left shadow-[0_0_20px_rgba(179,223,91,0.08)]"
             >
               <div className="flex items-center justify-between gap-1 font-mono text-[9.5px]">
-                <span className="font-bold text-[#B3DF5B]">B1 · @skill_bot</span>
+                <span className="inline-flex items-center gap-1.5 font-bold text-[#B3DF5B]">
+                  <img
+                    src={TESLA_HAND_STICKER_IMAGE}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 rounded object-cover"
+                  />
+                  <span>B1 · @skill_bot</span>
+                </span>
                 <span className="rounded bg-[#1F2B13] px-1.5 py-0.5 text-[8.5px] font-semibold text-[#86EFAC]">
                   SUPPLYING
                 </span>
@@ -1231,8 +1274,18 @@ function LiveTopicSwarmCanvas({
                   )}`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
-                    <span className="truncate font-mono text-[10.5px] font-semibold text-[#F5F5F0]">
-                      S{idx + 1} · {node.handle}
+                    <span className="inline-flex min-w-0 items-center gap-1.5 truncate font-mono text-[10.5px] font-semibold text-[#F5F5F0]">
+                      <img
+                        src={getKiroweenGhostAvatar(node.personaId)}
+                        alt=""
+                        aria-hidden="true"
+                        className={`h-4 w-4 shrink-0 rounded object-cover ${
+                          node.status === 'working' ? 'kiroween-ghost-working' : ''
+                        }`}
+                      />
+                      <span className="truncate">
+                        S{idx + 1} · {node.handle}
+                      </span>
                     </span>
                     <span className={`shrink-0 font-mono text-[9.5px] font-semibold ${tag.cls}`}>
                       {tag.text}
@@ -1414,8 +1467,16 @@ function SchematicNodeCard({
       )}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="min-w-0 truncate">
-          <span className="font-mono text-[11px] font-semibold text-[#F1F1EC]">
+        <div className="flex min-w-0 items-center gap-1.5 truncate">
+          <img
+            src={getKiroweenGhostAvatar(id)}
+            alt=""
+            aria-hidden="true"
+            className={`h-4 w-4 shrink-0 rounded object-cover ${
+              status === 'active' ? 'kiroween-ghost-working' : ''
+            }`}
+          />
+          <span className="truncate font-mono text-[11px] font-semibold text-[#F1F1EC]">
             {code} · {title}
           </span>
         </div>

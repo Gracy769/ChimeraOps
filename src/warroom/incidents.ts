@@ -9,17 +9,63 @@ import type {
 } from './types';
 
 export const FRANKENSTEIN_STICKER_IMAGE =
-  '/src/assets/images/frankenstein_lab_sticker_1796302086391.jpg';
+  '/src/assets/images/kiroween_frankenstein_ghost_1796395388374.jpg';
 export const SKULL_PCB_STICKER_IMAGE =
-  '/src/assets/images/sticker_stitched_skull_pcb_1796304182397.jpg';
+  '/src/assets/images/kiroween_skeleton_ghost_1796395386343.jpg';
 export const BRAIN_JAR_STICKER_IMAGE =
-  '/src/assets/images/sticker_jar_brain_wire_1796304186921.jpg';
+  '/src/assets/images/kiroween_classic_ghost_1796395386945.jpg';
 export const TESLA_HAND_STICKER_IMAGE =
-  '/src/assets/images/sticker_tesla_bolt_hand_1796304182486.jpg';
+  '/src/assets/images/kiroween_skill_ghost_1796395388688.jpg';
 export const STITCHED_HEART_STICKER_IMAGE =
-  '/src/assets/images/stitched_heart_sticker_1796315801012.jpg';
+  '/src/assets/images/kiroween_surgical_ghost_1796395393174.jpg';
 export const LAB_COIL_STICKER_IMAGE =
-  '/src/assets/images/lab_coil_sticker_1796315801563.jpg';
+  '/src/assets/images/kiroween_scientist_ghost_1796395392076.jpg';
+
+/**
+ * Maps any persona ID, legacy agent role, or schematic node ID to its matching
+ * Kiroween 3D clay ghost mascot variant.
+ */
+export function getKiroweenGhostAvatar(idOrKey: string): string {
+  const key = idOrKey.trim().toLowerCase().replace(/^@/, '');
+  switch (key) {
+    case 'frankenstein':
+    case 'orchestrator':
+    case 'eng_manager':
+    case 'senior_dev':
+    case 'fixer':
+      return FRANKENSTEIN_STICKER_IMAGE;
+    case 'skull':
+    case 'security':
+    case 'qa':
+    case 'tester':
+    case 'reviewer':
+      return SKULL_PCB_STICKER_IMAGE;
+    case 'brain':
+    case 'senior_manager':
+    case 'product_manager':
+    case 'common_people':
+    case 'tech_writer':
+      return BRAIN_JAR_STICKER_IMAGE;
+    case 'tesla':
+    case 'skill_broker':
+    case 'skill_bot':
+    case 'hr_lead':
+      return TESLA_HAND_STICKER_IMAGE;
+    case 'surgical':
+    case 'frontend':
+    case 'backend':
+      return STITCHED_HEART_STICKER_IMAGE;
+    case 'scientist':
+    case 'data_architect':
+    case 'devops':
+    case 'investigator':
+    case 'redis':
+    case 'neon':
+      return LAB_COIL_STICKER_IMAGE;
+    default:
+      return FRANKENSTEIN_STICKER_IMAGE;
+  }
+}
 
 export const PROVIDER_PROFILES: ProviderProfile[] = [
   {

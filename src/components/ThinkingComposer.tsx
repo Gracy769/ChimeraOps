@@ -16,6 +16,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
+import { FRANKENSTEIN_STICKER_IMAGE } from '../warroom/incidents';
 import { validateAttachmentFile } from '../warroom/taskRouter';
 
 interface ThinkingIndicatorProps {
@@ -34,6 +35,12 @@ export function ThinkingIndicator({
       className="flex items-center gap-2.5 py-2 select-none"
       aria-live="polite"
     >
+      <img
+        src={FRANKENSTEIN_STICKER_IMAGE}
+        alt=""
+        aria-hidden="true"
+        className="kiroween-ghost-working h-5 w-5 shrink-0 rounded-md border border-[#3C4B24] object-cover"
+      />
       <span className="thinking-shimmer text-sm font-medium tracking-wide">
         {label}
       </span>

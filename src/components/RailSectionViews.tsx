@@ -6,16 +6,13 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import {
-  BRAIN_JAR_STICKER_IMAGE,
   FRANKENSTEIN_STICKER_IMAGE,
+  getKiroweenGhostAvatar,
   PROVIDER_PROFILES,
-  SKULL_PCB_STICKER_IMAGE,
-  TESLA_HAND_STICKER_IMAGE,
 } from '../warroom/incidents';
 import { PERSONA_BY_ID, PERSONA_ROSTER } from '../warroom/personaCatalog';
 import type {
   PersonaDepartment,
-  PersonaProfile,
   ProviderId,
   WarRoomState,
 } from '../warroom/types';
@@ -25,13 +22,6 @@ interface BotsViewProps {
   onSelectProvider: (providerId: ProviderId) => void;
   onDispatchBot: (botPrompt: string) => void;
 }
-
-const STICKER_MAP: Record<PersonaProfile['stickerKey'], string> = {
-  frankenstein: FRANKENSTEIN_STICKER_IMAGE,
-  skull: SKULL_PCB_STICKER_IMAGE,
-  brain: BRAIN_JAR_STICKER_IMAGE,
-  tesla: TESLA_HAND_STICKER_IMAGE,
-};
 
 type BotFilter = 'All' | 'Managers' | PersonaDepartment;
 
@@ -141,10 +131,10 @@ export function BotsView({
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-center gap-3 min-w-0">
                       <img
-                        src={STICKER_MAP[bot.stickerKey]}
-                        alt={`${bot.name} sticker`}
+                        src={getKiroweenGhostAvatar(bot.id)}
+                        alt={`${bot.name} Kiroween ghost avatar`}
                         referrerPolicy="no-referrer"
-                        className={`frankenstein-sticker h-10 w-10 shrink-0 rounded-xl border border-[#2F3329] object-cover ${
+                        className={`frankenstein-sticker h-11 w-11 shrink-0 rounded-xl border border-[#2F3329] object-cover ${
                           idx % 2 === 0 ? '-rotate-3' : 'rotate-3'
                         }`}
                       />

@@ -41,11 +41,13 @@ import {
   type VirtualFileEntry,
 } from '../warroom/fileTreeParser';
 import {
+  BRAIN_JAR_STICKER_IMAGE,
   FRANKENSTEIN_STICKER_IMAGE,
   INCIDENTS,
   INCIDENT_ORDER,
   PROVIDER_PROFILES,
   STITCHED_HEART_STICKER_IMAGE,
+  getKiroweenGhostAvatar,
 } from '../warroom/incidents';
 import { cleanChatPreviewText } from '../warroom/markdownFormatter';
 import type {
@@ -677,10 +679,18 @@ export function WorkspaceView({
           >
             {relevantMessages.length === 0 ? (
               <div className="rounded-xl border border-[#252521] bg-[#121211] p-3.5 text-xs text-[#95958D]">
-                <div className="font-semibold text-[#E8E8E0]">
-                  Swarm Council Standby
+                <div className="flex items-center gap-2">
+                  <img
+                    src={BRAIN_JAR_STICKER_IMAGE}
+                    alt=""
+                    aria-hidden="true"
+                    className="frankenstein-sticker h-6 w-6 shrink-0 rounded-md border border-[#313B22] object-cover"
+                  />
+                  <div className="font-semibold text-[#E8E8E0]">
+                    Swarm Council Standby
+                  </div>
                 </div>
-                <p className="mt-1 leading-relaxed">
+                <p className="mt-1.5 leading-relaxed">
                   Submit any prompt below. Caveman &amp; Headroom compress token overhead while GSD Auto-Compact prevents context rot.
                 </p>
               </div>
@@ -713,19 +723,29 @@ export function WorkspaceView({
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span
-                        className={`font-mono font-semibold ${
-                          isCompactor
-                            ? 'text-[#7DD3FC]'
-                            : isUser
-                              ? 'text-[#F5F5F0]'
-                              : isOrch
-                                ? 'text-[#B3DF5B]'
-                                : 'text-[#7DD3FC]'
-                        }`}
-                      >
-                        {msg.handle}
-                      </span>
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        {!isUser && (
+                          <img
+                            src={getKiroweenGhostAvatar(msg.handle || msg.agent)}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0 rounded border border-[#2F3A22] object-cover"
+                          />
+                        )}
+                        <span
+                          className={`truncate font-mono font-semibold ${
+                            isCompactor
+                              ? 'text-[#7DD3FC]'
+                              : isUser
+                                ? 'text-[#F5F5F0]'
+                                : isOrch
+                                  ? 'text-[#B3DF5B]'
+                                  : 'text-[#7DD3FC]'
+                          }`}
+                        >
+                          {msg.handle}
+                        </span>
+                      </div>
                       <span className="font-mono text-[10px] text-[#6F6F67] tabular-nums">
                         {msg.timestamp}
                       </span>
