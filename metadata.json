@@ -1,0 +1,6 @@
+{
+  "name": "ChimeraOps",
+  "description": "Frankenstein distributed-systems chaos dungeon stitching PostgreSQL, Redis, Kubernetes, LangGraph, and React into one live incident-response arena.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
