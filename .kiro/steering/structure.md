@@ -7,9 +7,12 @@ inclusion: always
 server.ts                 Thin local entry: shared Hono app + Vite middleware (dev) or dist/ (prod)
 worker/                   Cloudflare Worker and shared API (Hono)
   index.ts, app.ts, env.ts  Worker entry, app factory, Env type
-  routes/                 health, hermes, warroom, apps
+  routes/                 health, hermes, warroom, apps, runtime, demoTarget
   lib/                    gemini, execute (SSE pipeline), demo, hermes cache, rateLimit, http
-  app.test.ts             app.request() tests
+  integrations/           github, linear, webhooks, types (Live / not_configured / failed receipts)
+  services/               promptCache, D1 store, E2B, Neon, fakeD1 (test helper)
+  *.test.ts               app.request() and service tests
+migrations/               D1 schema (0001_init.sql)
 wrangler.jsonc            Worker config (assets, vars, KV and D1 placeholders)
 index.html, vite.config.ts, tsconfig.json
 src/
@@ -33,10 +36,10 @@ src/
 ```
 
 ## API routes (worker/routes)
-`GET /api/health`, `GET /api/hermes/marketplace`, `POST /api/hermes/install`, `POST /api/warroom/execute-stream` (SSE), `POST /api/warroom/analyze`, `POST /api/warroom/diagnose`, `POST /api/warroom/chat`, `POST /api/apps/dispatch`.
+`GET /api/health`, `GET /api/hermes/marketplace`, `POST /api/hermes/install`, `POST /api/warroom/execute-stream` (SSE), `POST /api/warroom/analyze`, `POST /api/warroom/diagnose`, `POST /api/warroom/chat`, `POST /api/apps/dispatch`, `GET /api/integrations/status`, `GET /api/runtime/status`, `GET /api/cache/stats`, `POST /api/sandbox/run`, `POST /api/db/branch`, `DELETE /api/db/branch/:id`, `POST /api/probe`, `/api/demo-target/*`, `/api/conversations`, `/api/incidents/runs`, `/api/dispatch/receipts`.
 
 ## Where new code goes
 - API routes: `worker/routes/*.ts`. `server.ts` only hosts them locally.
-- Integration clients (fetch-based, runtime agnostic): `src/integrations/{github,linear,slack,discord,e2b,neon,semanticCache}.ts`, each with a `*.test.ts` using injected `fetch`. Add the folder to the `npm test` glob.
+- Integration clients (fetch-based, runtime agnostic): `worker/integrations/` for delivery, `worker/services/` for runtime services, each with a `*.test.ts` using injected `fetch`. Add new folders to the `npm test` glob.
 - Worker config: `wrangler.jsonc` at the repo root, D1 schema in `migrations/`.
 - Do not put I/O in `src/warroom/`.

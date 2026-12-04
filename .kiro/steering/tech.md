@@ -13,13 +13,14 @@ inclusion: always
 - `npm run dev`: `tsx server.ts`, serves API and Vite on port 3000.
 - `npm run build`: `vite build` to `dist/`.
 - `npm run lint`: `tsc --noEmit`.
-- `npm test`: `tsx --test src/warroom/*.test.ts worker/*.test.ts`.
+- `npm test`: `tsx --test` over `src/warroom/*.test.ts worker/*.test.ts worker/integrations/*.test.ts worker/services/*.test.ts`.
+- `npm run cf:dev`, `cf:deploy`, `cf:types`: wrangler dev, build and deploy, binding types. Dry run: `npx wrangler deploy --dry-run --outdir <dir>` (needs a writable `XDG_CONFIG_HOME`).
 
 ## Environment variables
-`GEMINI_API_KEY`, `DEMO_MODE`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `PORT`, `RATE_LIMIT_PER_MIN`, `GITHUB_TOKEN`. Planned (see `specs/real-integrations`): `LINEAR_API_KEY`, `LINEAR_TEAM_ID`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `E2B_API_KEY`, `NEON_API_KEY`, `NEON_PROJECT_ID`. `.env*` is git-ignored except `.env.example`. On Workers, secrets go through `wrangler secret put`, never in code or `wrangler.jsonc`.
+`GEMINI_API_KEY`, `DEMO_MODE`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `PORT`, `RATE_LIMIT_PER_MIN`, `GITHUB_TOKEN`, `GITHUB_ALLOWED_REPOS`, `LINEAR_API_KEY`, `SLACK_WEBHOOK_URL`, `DISCORD_WEBHOOK_URL`, `E2B_API_KEY`, `NEON_API_KEY`, `NEON_PROJECT_ID`, `PROBE_BASE_URL`. Bindings: `KV`, `DB` (D1), `ASSETS`. `.env*` and `.dev.vars*` are git-ignored except the `.example` files. On Workers, secrets go through `wrangler secret put`, never in code or `wrangler.jsonc`.
 
 ## Testing
-- `node:test` run by `tsx`, files next to the code in `src/warroom/*.test.ts`.
+- `node:test` run by `tsx`, files next to the code in `src/warroom/`, `worker/`, `worker/integrations/` and `worker/services/`. D1 is faked with `node:sqlite` running the real migration.
 - Property-style invariants live in `src/warroom/invariants.pbt.test.ts`.
 - Network integrations are tested with an injected `fetch`. No test may need real credentials.
 - Pure logic stays in `src/warroom/` so it runs unchanged in Node, the browser and Workers.

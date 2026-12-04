@@ -11,7 +11,7 @@
 - [x] `npx wrangler deploy --dry-run` passes
 - [x] Worker route tests with `app.request()` (`worker/app.test.ts`)
 
-## Deploy steps (for the user)
+## Deploy steps (for the user, exact commands in README "Deploy to Cloudflare")
 - [ ] `wrangler kv namespace create KV`, `wrangler d1 create chimeraops`, uncomment the bindings in `wrangler.jsonc` and paste the ids
 - [ ] `wrangler secret put` for each secret listed in requirements
 - [ ] `npm run build && npx wrangler deploy`

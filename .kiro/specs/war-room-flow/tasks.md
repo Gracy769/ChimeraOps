@@ -12,5 +12,5 @@
 - [x] localStorage conversation and work history
 - [x] node:test and property tests for the pure modules
 - [ ] Heartbeat comment frames on long SSE streams (needed on Workers, see `specs/cloudflare-deploy`)
-- [ ] Persist route, plan and deliverables server side (D1, see `specs/real-integrations`)
-- [ ] Replace scripted `executeEndpointProbe` with real HTTP probes (see `specs/real-integrations`)
+- [x] Persist conversations and incident runs server side (D1, see `specs/real-integrations`)
+- [x] Real HTTP probes via `POST /api/probe` (sync `executeEndpointProbe` kept as recorded initial state)

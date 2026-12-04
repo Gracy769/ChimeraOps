@@ -3,7 +3,7 @@
 Mapped to the task plan features. Check items off as they land.
 
 ## FEAT-003 Worker foundation
-- [ ] `IntegrationResult` type and shared helpers
+- [x] Integration receipt type and shared helpers (`worker/integrations/types.ts`)
 
 ## FEAT-004 Delivery integrations
 - [x] GitHub PR creation via REST (`worker/integrations/github.ts`) with tests
@@ -22,4 +22,6 @@ Mapped to the task plan features. Check items off as they land.
 - [x] Replace browser-only digital twins in `OrchestratorSchematic.tsx` and `WorkspaceView.tsx` with server results
 
 ## FEAT-006 Docs
-- [ ] README documents each secret and degraded behavior
+- [x] README documents each secret and degraded behavior
+- [ ] E2B and Neon clients verified against live APIs (only mocked so far)
+- [ ] Incident story sandbox tests and cache list are still local recorded data
