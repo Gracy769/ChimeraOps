@@ -58,8 +58,10 @@ interface DispatchReceipt {
   target: string;
   accountHandle: string;
   timestamp: string;
+  delivered?: boolean;
+  simulated?: boolean;
   liveWebhookDelivered: boolean;
-  externalUrl: string;
+  externalUrl: string | null;
   receiptNote: string;
 }
 
@@ -471,7 +473,7 @@ export function AppsHubView({
                   className="flex items-start justify-between gap-3 rounded-xl border border-[#29341B] bg-[#11140E] p-3 text-xs"
                 >
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2 font-mono text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
                       <span className="rounded bg-[#222D15] px-1.5 py-0.5 font-bold uppercase text-[#B3DF5B]">
                         {r.provider}
                       </span>
@@ -479,13 +481,22 @@ export function AppsHubView({
                         {r.target}
                       </span>
                       <span className="text-[#7D7D75]">{r.dispatchId}</span>
+                      {r.liveWebhookDelivered ? (
+                        <span className="rounded border border-[#2E5B32] bg-[#132816] px-1.5 py-0.5 text-[9.5px] font-bold text-[#86EFAC]">
+                          LIVE WEBHOOK DELIVERED
+                        </span>
+                      ) : (
+                        <span className="rounded border border-[#4E421B] bg-[#241E0E] px-1.5 py-0.5 text-[9.5px] font-bold text-[#FCD34D]">
+                          SIMULATED DRY-RUN
+                        </span>
+                      )}
                     </div>
                     <p className="mt-1 text-[11.5px] text-[#D0D8C0]">
                       {r.receiptNote}
                     </p>
                   </div>
                   <span className="shrink-0 font-mono text-[10px] text-[#86EFAC]">
-                    200 OK · {r.timestamp}
+                    {r.timestamp}
                   </span>
                 </div>
               ))}

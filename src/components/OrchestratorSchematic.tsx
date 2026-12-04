@@ -156,9 +156,13 @@ function PanZoomViewport({
         <Hand className="h-3 w-3 text-[#B3DF5B]" />
         <span>Drag to pan · Scroll to zoom ({Math.round(zoom * 100)}%)</span>
       </div>
-      <div className="pointer-events-none absolute bottom-3 right-3 z-20 hidden sm:inline-flex items-center gap-2 rounded-lg border border-[#2C371C] bg-[#141811]/90 px-2.5 py-1 font-mono text-[10px] text-[#B3DF5B] backdrop-blur">
-        <Zap className="h-3 w-3" />
-        <span>Caveman −65% tok · Headroom Crunch · GSD Spec Active</span>
+      <div className="pointer-events-none absolute bottom-3 right-3 z-20 hidden sm:inline-flex items-center gap-2.5 rounded-lg border border-[#2C371C] bg-[#141811]/95 px-2.5 py-1 font-mono text-[10px] text-[#B3DF5B] backdrop-blur">
+        <span className="inline-flex items-center gap-1">
+          <Zap className="h-3 w-3" />
+          <span>Live: SSE Swarm · Hermes · Optimizers</span>
+        </span>
+        <span className="text-[#495338]">|</span>
+        <span className="text-[#7DD3FC]">Digital-Twin Sandbox: Redis · Neon · E2B</span>
       </div>
       <div
         className="relative mx-auto origin-center transition-transform duration-75"
@@ -207,7 +211,7 @@ export function OrchestratorSchematic({
         <div className="z-20 flex items-center justify-between gap-2 border-b border-[#22221E] bg-[#141413]/92 px-3.5 py-2 backdrop-blur">
           <div className="flex items-center gap-2 font-mono text-[11px] text-[#8E8E86]">
             <Users className="h-3.5 w-3.5 text-[#B3DF5B]" />
-            <span>Swarm Standby · 12 Persona Bots Ready</span>
+            <span>Swarm Standby · 14 Persona Bots Ready (@skill_bot + @common_people active)</span>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -255,7 +259,7 @@ export function OrchestratorSchematic({
               Start a job to trigger team
             </h2>
             <p className="mt-2 text-xs leading-relaxed text-[#95958D]">
-              Type any task in the chat bar on the left — the Senior Manager Council breaks your topic into sub-parts, assigns only the relevant specialist bots (Frontend, Backend, Senior Dev, HR, Security, QA, DevOps), and streams work live across this canvas.
+              Type any task in the chat bar on the left — the Senior Manager Council breaks your topic into sub-parts, assigns only relevant bots (Frontend, Backend, Senior Dev, Common People Pulse, HR, Security, QA), and <span className="font-mono text-[#B3DF5B]">@skill_bot</span> monitors each bot&apos;s input to supply matching installed Hermes skills.
             </p>
           </div>
         </div>
@@ -1152,9 +1156,39 @@ function LiveTopicSwarmCanvas({
 
             <div className="flex items-center justify-between border-t border-[#242420] pt-1.5 font-mono text-[9.5px] text-[#7F7F77]">
               <span>{assignments.length} assigned</span>
-              <span>{work.activeSkills.length} skills</span>
+              <span className="text-[#B3DF5B]">@skill_bot active</span>
             </div>
           </div>
+
+          {/* B1 · @SKILL_BOT DYNAMIC SKILL BROKER MONITOR BOX */}
+          {!isFastLane && (plan?.skillSupplies?.length ?? 0) > 0 && (
+            <div
+              data-testid="skill-broker-schematic-node"
+              style={{
+                left: mgrBox.x,
+                top: mgrBox.y + mgrBox.h + 14,
+                width: mgrBox.w,
+              }}
+              className="absolute rounded-xl border border-[#324820] bg-[#141911]/95 p-2.5 text-left shadow-[0_0_20px_rgba(179,223,91,0.08)]"
+            >
+              <div className="flex items-center justify-between gap-1 font-mono text-[9.5px]">
+                <span className="font-bold text-[#B3DF5B]">B1 · @skill_bot</span>
+                <span className="rounded bg-[#1F2B13] px-1.5 py-0.5 text-[8.5px] font-semibold text-[#86EFAC]">
+                  SUPPLYING
+                </span>
+              </div>
+              <p className="mt-1 text-[9.5px] leading-snug text-[#C8D6B0]">
+                Monitored {plan?.skillSupplies?.length} bot inputs &amp; supplied installed skills:
+              </p>
+              <div className="mt-1 space-y-0.5 font-mono text-[8.5px] text-[#7DD3FC]">
+                {(plan?.skillSupplies ?? []).slice(0, 3).map((s) => (
+                  <div key={s.nodeId} className="truncate">
+                    {s.targetHandle} ← {s.suppliedSkillName}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* S1..S4 · ONLY RELEVANT ASSIGNED SPECIALIST BOTS */}
           {!isFastLane &&
@@ -1162,6 +1196,9 @@ function LiveTopicSwarmCanvas({
               const top = botStartY + idx * (botH + botGap);
               const tag = statusTag(node.status);
               const selected = selectedNodeId === node.id;
+              const suppliedSkill =
+                node.skillApplied ??
+                plan?.skillSupplies?.find((s) => s.nodeId === node.id)?.suppliedSkillName;
               return (
                 <button
                   key={node.id}
@@ -1189,13 +1226,17 @@ function LiveTopicSwarmCanvas({
                     </span>
                   </div>
 
-                  <p className="line-clamp-2 text-[10px] leading-snug text-[#A8A8A0]">
+                  <p className="line-clamp-1 text-[10px] leading-snug text-[#A8A8A0]">
                     {node.subtask}
                   </p>
 
-                  <div className="flex items-center justify-between border-t border-[#23231F] pt-1 font-mono text-[9px] text-[#7D7D75] tabular-nums">
-                    <span className="truncate max-w-[125px]">
-                      {node.managerId ? `via @${node.managerId}` : 'direct'}
+                  <div className="flex items-center justify-between border-t border-[#23231F] pt-1 font-mono text-[8.5px] text-[#7D7D75] tabular-nums">
+                    <span className="truncate max-w-[135px] text-[#7DD3FC]">
+                      {suppliedSkill
+                        ? `⚡ @skill_bot: ${suppliedSkill}`
+                        : node.managerId
+                          ? `via @${node.managerId}`
+                          : 'direct'}
                     </span>
                     <span>{node.durationMs ? `${node.durationMs}ms` : node.status}</span>
                   </div>

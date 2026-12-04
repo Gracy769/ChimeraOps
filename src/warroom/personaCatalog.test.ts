@@ -2,18 +2,23 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   PERSONA_ROSTER,
+  brokerSkillsForBotInputs,
   extractOneWordTopic,
   normalizeSwarmPlan,
   sanitizeTopicWord,
   selectPersonaTeamHeuristic,
 } from './personaCatalog';
+import { validateAttachmentFile } from './taskRouter';
+import { createInitialWarRoomState } from './warRoomEngine';
 
-test('PERSONA_ROSTER contains 12 personas with 4 managers and 8 specialists', () => {
-  assert.equal(PERSONA_ROSTER.length, 12);
+test('PERSONA_ROSTER contains 14 personas with 4 managers and 10 specialists (including @skill_bot and @common_people)', () => {
+  assert.equal(PERSONA_ROSTER.length, 14);
   const managers = PERSONA_ROSTER.filter((p) => p.tier === 'manager');
   const specialists = PERSONA_ROSTER.filter((p) => p.tier === 'specialist');
   assert.equal(managers.length, 4);
-  assert.equal(specialists.length, 8);
+  assert.equal(specialists.length, 10);
+  assert.ok(specialists.some((p) => p.id === 'skill_broker' && p.handle === '@skill_bot'));
+  assert.ok(specialists.some((p) => p.id === 'common_people' && p.handle === '@common_people'));
 });
 
 test('React + Stripe API prompt selects engineering bots and NEVER assigns HR', () => {
@@ -31,6 +36,70 @@ test('React + Stripe API prompt selects engineering bots and NEVER assigns HR', 
     assert.ok(!/\s/.test(node.topicWord), `topicWord must be 1 word: ${node.topicWord}`);
     assert.ok(node.topicWord.length >= 2 && node.topicWord.length <= 12);
   }
+});
+
+test('Public input / everyday citizen prompt automatically assigns @common_people', () => {
+  const plan = selectPersonaTeamHeuristic(
+    'Evaluate how everyday people, customers, and public opinion will react to dynamic surge pricing on grocery checkout',
+    'research',
+    'balanced'
+  );
+  const assignedIds = plan.assignments.map((a) => a.personaId);
+  assert.ok(
+    assignedIds.includes('common_people'),
+    `expected common_people in ${assignedIds.join(',')}`
+  );
+  const commonNode = plan.assignments.find((a) => a.personaId === 'common_people');
+  assert.ok(commonNode?.topicWord === 'OPINION' || commonNode?.topicWord === 'PUBLIC');
+});
+
+test('@skill_bot (brokerSkillsForBotInputs) monitors each bot input and supplies the matching installed Hermes skill', () => {
+  const initialSkills = createInitialWarRoomState().skills;
+  const plan = selectPersonaTeamHeuristic(
+    'Design a Neon Postgres database schema, Redis mutex cache lock, and unit regression test suite',
+    'big_code',
+    'max'
+  );
+  const supplies = brokerSkillsForBotInputs(
+    plan.assignments,
+    initialSkills,
+    'Design a Neon Postgres database schema, Redis mutex cache lock, and unit regression test suite'
+  );
+
+  assert.equal(supplies.length, plan.assignments.length);
+  for (const match of supplies) {
+    assert.ok(match.suppliedSkillName.length > 0);
+    assert.ok(match.matchReason.includes('@skill_bot monitored'));
+  }
+
+  const dataMatch = supplies.find((s) => s.targetPersonaId === 'data_architect');
+  if (dataMatch) {
+    const lowerName = dataMatch.suppliedSkillName.toLowerCase();
+    assert.ok(
+      lowerName.includes('neon') || lowerName.includes('redis'),
+      `Expected Neon or Redis skill for @data_architect, got ${dataMatch.suppliedSkillName}`
+    );
+  }
+
+  const qaMatch = supplies.find((s) => s.targetPersonaId === 'qa');
+  if (qaMatch) {
+    assert.ok(
+      qaMatch.suppliedSkillName.toLowerCase().includes('test-driven'),
+      `Expected test-driven-development skill for @qa, got ${qaMatch.suppliedSkillName}`
+    );
+  }
+});
+
+test('validateAttachmentFile strictly rejects .zip and compressed archives while accepting code and text files', () => {
+  assert.equal(validateAttachmentFile({ name: 'bundle.zip', type: 'application/zip' }).ok, false);
+  assert.equal(validateAttachmentFile({ name: 'ARCHIVE.ZIP' }).ok, false);
+  assert.equal(validateAttachmentFile({ name: 'backup.tar.gz' }).ok, false);
+  assert.equal(validateAttachmentFile({ name: 'release.rar' }).ok, false);
+  assert.equal(validateAttachmentFile({ name: 'pack.7z' }).ok, false);
+
+  assert.equal(validateAttachmentFile({ name: 'checkoutService.ts', size: 2048 }).ok, true);
+  assert.equal(validateAttachmentFile({ name: 'production.log', size: 8192 }).ok, true);
+  assert.equal(validateAttachmentFile({ name: 'schema.sql', size: 1024 }).ok, true);
 });
 
 test('HR hiring prompt assigns HR Lead and does NOT assign Frontend Engineer', () => {

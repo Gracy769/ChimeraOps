@@ -1,6 +1,8 @@
 import type {
   DepthMode,
+  HermesSkill,
   PersonaProfile,
+  SkillSupplyMatch,
   SwarmExecutionPlan,
   SwarmTaskNode,
   WorkflowType,
@@ -218,6 +220,40 @@ export const PERSONA_ROSTER: PersonaProfile[] = [
     defaultPrompt:
       'Write a blameless 3:00 AM SEV-1 incident postmortem template with timeline, root cause, action items, and customer status update.',
   },
+  {
+    id: 'skill_broker',
+    handle: '@skill_bot',
+    name: 'Hermes Skill Broker',
+    title: 'Dynamic Skill Monitor & Runbook Supplier',
+    tier: 'specialist',
+    department: 'Infrastructure',
+    bio: 'Monitors the input and subtask of every active bot in real time, searches the installed Hermes SKILL.md inventory, and supplies the exact relevant skill runbook to each bot.',
+    persona:
+      'You are @skill_bot (Hermes Skill Broker). You continuously monitor each specialist bot’s assigned input, match their task requirements against the installed Hermes SKILL.md catalog, and inject the exact domain guardrails and runbooks each bot needs.',
+    expertiseTags: ['skill', 'skills', 'hermes', 'runbook', 'plugin', 'marketplace', 'broker', 'supply', 'tool', 'guardrail'],
+    defaultTopicTag: 'SKILL_SYNC',
+    reportsTo: 'eng_manager',
+    stickerKey: 'tesla',
+    defaultPrompt:
+      'Audit our active multi-agent task, inspect each bot’s input requirements, and map the best installed Hermes SKILL.md runbooks to every specialist.',
+  },
+  {
+    id: 'common_people',
+    handle: '@common_people',
+    name: 'Common People Pulse',
+    title: 'Everyday Citizen, Customer Sentiment & Public Impact Voice',
+    tier: 'specialist',
+    department: 'Product & People',
+    bio: 'Represents everyday non-technical people, real customers, and general public opinion. Evaluates how products, policies, pricing, outages, or societal decisions impact normal people in daily life.',
+    persona:
+      'You are @common_people (The Common People & Public Pulse Bot). Speak candidly from the viewpoint of everyday citizens, normal customers, and the general public. Expose confusing jargon, unfair pricing, privacy worries, accessibility gaps, and real-world daily-life friction, and state clearly how ordinary people will react.',
+    expertiseTags: ['public', 'common', 'people', 'citizen', 'citizens', 'customer', 'customers', 'community', 'opinion', 'sentiment', 'poll', 'survey', 'society', 'social', 'consumer', 'everyday', 'feedback', 'reaction', 'trust', 'privacy', 'fairness', 'affordability', 'crowd', 'layman'],
+    defaultTopicTag: 'PUBLIC',
+    reportsTo: 'product_manager',
+    stickerKey: 'frankenstein',
+    defaultPrompt:
+      'Evaluate how everyday people and customers will react to mandatory biometric checkout verification, and design a public-friendly opt-in alternative.',
+  },
 ];
 
 export const PERSONA_BY_ID: Record<string, PersonaProfile> = Object.fromEntries(
@@ -335,17 +371,28 @@ export function selectPersonaTeamHeuristic(
     /\b(postmortem|docs|documentation|readme|blog|article|email|memo|announcement|guide)\b/i.test(
       lower
     );
+  const hasPublicIntent =
+    /\b(public|common people|everyday people|citizens?|community|crowd|opinion|sentiment|poll|survey|society|social|consumers?|customers?|user feedback|public input|how will people|what do people|reaction|fairness|trust|affordability|general public|mass market|layman|non-technical|@common_people)\b/i.test(
+      lower
+    );
+  const hasSkillBrokerIntent =
+    /\b(@skill_bot|skill_broker|skill bot|which skill|supply skill|hermes skill broker)\b/i.test(
+      lower
+    );
 
   // Select Manager Council (1 manager for focused task; group of managers for cross-functional!)
   const managers: string[] = [];
   const domainsHit =
-    Number(hasEngIntent) + Number(hasHrIntent) + Number(hasProductIntent);
+    Number(hasEngIntent) +
+    Number(hasHrIntent) +
+    Number(hasProductIntent) +
+    Number(hasPublicIntent);
 
   if (domainsHit >= 2 || mode === 'max') {
     managers.push('senior_manager');
   }
   if (hasEngIntent) managers.push('eng_manager');
-  if (hasProductIntent) managers.push('product_manager');
+  if (hasProductIntent || hasPublicIntent) managers.push('product_manager');
   if (hasHrIntent) managers.push('hr_lead');
   if (managers.length === 0) {
     managers.push('senior_manager');
@@ -365,8 +412,21 @@ export function selectPersonaTeamHeuristic(
 
   for (const entry of specialists) {
     if (chosen.length >= maxSpecialists) break;
-    // Prevent irrelevant HR/writing/frontend bleed if score is tiny
     chosen.push(entry.persona);
+  }
+
+  // Ensure Public Input / Common People Voice is included whenever the problem requires public/customer input
+  if (hasPublicIntent && !chosen.some((p) => p.id === 'common_people')) {
+    if (chosen.length >= maxSpecialists) {
+      chosen[chosen.length - 1] = PERSONA_BY_ID.common_people;
+    } else {
+      chosen.push(PERSONA_BY_ID.common_people);
+    }
+  }
+
+  // Ensure explicit @skill_bot requests include @skill_bot as an active node in addition to its background brokerage
+  if (hasSkillBrokerIntent && !chosen.some((p) => p.id === 'skill_broker')) {
+    chosen.unshift(PERSONA_BY_ID.skill_broker);
   }
 
   // Ensure HR-focused prompts include HR Lead executing its domain if no engineering specialists matched
@@ -421,6 +481,8 @@ export function selectPersonaTeamHeuristic(
     if (p.id === 'hr_lead') return lower.includes('onboard') ? 'ONBOARD' : 'HIRING';
     if (p.id === 'product_manager') return lower.includes('pricing') ? 'PRICING' : 'PRD';
     if (p.id === 'tech_writer') return lower.includes('postmortem') ? 'REPORT' : 'DOCS';
+    if (p.id === 'common_people') return lower.includes('poll') || lower.includes('opinion') ? 'OPINION' : 'PUBLIC';
+    if (p.id === 'skill_broker') return 'SKILL_SYNC';
     return p.defaultTopicTag;
   };
 
@@ -533,7 +595,7 @@ export function normalizeSwarmPlan(
   };
 }
 
-export const MANAGER_DECOMPOSITION_SYSTEM_PROMPT = `You are the ChimeraOps Senior Manager Council (combining MiroFish multi-agent persona selection with freemodel-clone verification).
+export const MANAGER_DECOMPOSITION_SYSTEM_PROMPT = `You are the ChimeraOps Senior Manager Council (combining MiroFish multi-agent persona selection with adversarial council verification).
 
 Given a user request, break the topic down and assign ONLY the truly relevant specialist personas from this exact roster:
 MANAGERS (pick 1 for focused work, or 2-3 for cross-functional projects):
@@ -551,15 +613,166 @@ WORKERS (pick 2 to 4 ONLY relevant bots — NEVER assign irrelevant roles like h
 - devops (Docker, Kubernetes, CI/CD, scaling, SRE runbooks)
 - qa (Edge-case verification, unit/integration tests, adversarial review)
 - tech_writer (Docs, postmortems, executive memos, copy)
+- common_people (Common People & Public Pulse — assign whenever the problem involves public opinion, everyday user/customer reaction, societal impact, pricing fairness, consumer trust, or non-technical usability!)
+- skill_broker (Hermes Skill Broker @skill_bot — assign when the user explicitly requests skill auditing or runbook mapping)
 - hr_lead (Can also act as an assigned worker on HR/hiring/onboarding deliverables)
 - product_manager (Can also act as an assigned worker on PRD/pricing/strategy deliverables)
 
 Return STRICT JSON with:
-- rootTopic: ONE uppercase word (max 12 chars) summarizing the user's request (e.g. CHECKOUT, HIRING, DEBOUNCE, LAUNCH, AUTH)
+- rootTopic: ONE uppercase word (max 12 chars) summarizing the user's request (e.g. CHECKOUT, HIRING, DEBOUNCE, LAUNCH, AUTH, PUBLIC)
 - managers: array of 1-3 manager IDs from MANAGERS
 - coordinationNote: 1 crisp sentence describing how the manager(s) split the job
 - assignments: array of 2-4 objects, each with:
   - personaId: exact ID from WORKERS
   - managerId: exact ID from your chosen managers
-  - topicWord: ONE uppercase word (max 12 chars) naming the exact slice this bot works on (e.g. UI, API, SCHEMA, TESTS, RUBRIC, PRICING, SECURITY, DOCKER)
+  - topicWord: ONE uppercase word (max 12 chars) naming the exact slice this bot works on (e.g. UI, API, SCHEMA, TESTS, RUBRIC, PRICING, SECURITY, DOCKER, PUBLIC)
   - subtask: 1 concrete sentence telling that bot exactly what to build/analyze`;
+
+/**
+ * @skill_bot (Hermes Skill Broker) Dynamic Per-Bot Input Monitor & Skill Supplier.
+ * Monitors the input/subtask of each assigned bot, searches the installed Hermes SKILL.md catalog,
+ * and supplies the most relevant installed skill to each specialist bot.
+ */
+export function brokerSkillsForBotInputs(
+  assignments: SwarmTaskNode[],
+  installedSkills: HermesSkill[],
+  overallPrompt: string
+): SkillSupplyMatch[] {
+  const availableSkills = installedSkills.filter((s) => s && s.enabled);
+  const pool = availableSkills.length > 0 ? availableSkills : installedSkills;
+  if (pool.length === 0 || assignments.length === 0) {
+    return [];
+  }
+
+  const supplies: SkillSupplyMatch[] = [];
+
+  for (const node of assignments) {
+    const botOwnInput = `${node.personaId} ${node.handle} ${node.topicWord} ${node.subtask}`.toLowerCase();
+    const botInputContext = `${botOwnInput} ${overallPrompt}`.toLowerCase();
+
+    let bestSkill: HermesSkill = pool[0];
+    let bestScore = -1;
+    let bestReason = `Matched installed skill [${pool[0].name}] to ${node.handle} (${node.topicWord})`;
+
+    for (const skill of pool) {
+      let score = 1;
+      const reasons: string[] = [];
+      const skillHay = `${skill.id} ${skill.name} ${skill.folder} ${skill.category} ${skill.description} ${(skill.tags ?? []).join(' ')}`.toLowerCase();
+
+      // 1. Primary Persona Specialty & TopicWord Affinity (ensures each specialist gets their domain skill first)
+      if (
+        (node.personaId === 'data_architect' || node.topicWord === 'SCHEMA') &&
+        /\b(neon|postgres|sql|branch|database)\b/.test(skillHay)
+      ) {
+        score += 32;
+        reasons.push('detected SQL/Postgres/Neon schema input');
+      }
+
+      if (
+        (node.personaId === 'data_architect' || node.topicWord === 'CACHE') &&
+        /\b(redis|cache|mutex|semantic)\b/.test(skillHay)
+      ) {
+        score += 34;
+        reasons.push('detected Redis cache/mutex concurrency input');
+      }
+
+      if (
+        (node.personaId === 'qa' || node.topicWord === 'TESTS') &&
+        /\b(test|tdd|driven|verify)\b/.test(skillHay)
+      ) {
+        score += 36;
+        reasons.push('detected test/verification input');
+      }
+
+      if (
+        (node.personaId === 'security' || node.topicWord === 'SECURITY' || node.topicWord === 'AUTH') &&
+        /\b(review|quality|security|gate|audit)\b/.test(skillHay)
+      ) {
+        score += 34;
+        reasons.push('detected security/code-review gate input');
+      }
+
+      if (
+        (node.personaId === 'frontend' ||
+          node.personaId === 'common_people' ||
+          node.topicWord === 'UI' ||
+          node.topicWord === 'CHECKOUT_UI' ||
+          node.topicWord === 'PUBLIC' ||
+          node.topicWord === 'OPINION') &&
+        /\b(dogfood|ui|ux|bug hunt|checkout)\b/.test(skillHay)
+      ) {
+        score += 32;
+        reasons.push('detected user-journey/UI dogfooding input');
+      }
+
+      if (
+        (node.personaId === 'senior_dev' ||
+          node.personaId === 'backend' ||
+          node.topicWord === 'API' ||
+          node.topicWord === 'WEBHOOK' ||
+          node.topicWord === 'ARCH') &&
+        /\b(debug|incident|checkout|systematic)\b/.test(skillHay)
+      ) {
+        score += 30;
+        reasons.push('detected root-cause debugging/API input');
+      }
+
+      if (
+        (node.personaId === 'tech_writer' ||
+          node.personaId === 'product_manager' ||
+          node.topicWord === 'DOCS' ||
+          node.topicWord === 'REPORT' ||
+          node.topicWord === 'PRD') &&
+        /\b(citation|research|inspect|validator)\b/.test(skillHay)
+      ) {
+        score += 32;
+        reasons.push('detected research/documentation citation input');
+      }
+
+      // 2. Secondary Subtask & Custom Hermes Marketplace Skill Keyword Matching
+      const skillTokens = [
+        ...skill.name.toLowerCase().split(/[^a-z0-9]+/),
+        ...(skill.tags ?? []).map((t) => t.toLowerCase()),
+      ].filter((t) => t.length >= 3);
+
+      for (const tok of skillTokens) {
+        if (botOwnInput.includes(tok)) {
+          score += 4;
+          if (reasons.length === 0) {
+            reasons.push(`matched keyword "${tok}" in bot subtask`);
+          }
+        } else if (botInputContext.includes(tok)) {
+          score += 2;
+          if (reasons.length === 0) {
+            reasons.push(`matched keyword "${tok}" in mission context`);
+          }
+        }
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestSkill = skill;
+        const why = reasons[0] ?? `matched ${node.topicWord.toLowerCase()} domain`;
+        bestReason = `@skill_bot monitored ${node.handle} (${node.topicWord}) → ${why} → supplied [${skill.name}]`;
+      }
+    }
+
+    node.skillApplied = bestSkill.name;
+    node.skillBrokerReason = bestReason;
+
+    supplies.push({
+      nodeId: node.id,
+      targetPersonaId: node.personaId,
+      targetHandle: node.handle,
+      topicWord: node.topicWord,
+      monitoredInput: node.subtask.slice(0, 120),
+      suppliedSkillId: bestSkill.id,
+      suppliedSkillName: bestSkill.name,
+      suppliedSkillFolder: bestSkill.folder,
+      matchReason: bestReason,
+      confidenceScore: Math.min(99, 72 + bestScore * 2),
+    });
+  }
+
+  return supplies;
+}

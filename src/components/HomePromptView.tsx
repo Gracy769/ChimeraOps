@@ -83,15 +83,15 @@ export function HomePromptView({
 }: HomePromptViewProps) {
   const [prompt, setPrompt] = useState('');
   const [showSessions, setShowSessions] = useState(false);
+  const [showMentionMenu, setShowMentionMenu] = useState(false);
   const [sessionFilter, setSessionFilter] = useState('');
   const [failedStickers, setFailedStickers] = useState<Record<string, boolean>>({});
 
   const markStickerFailed = (key: string) =>
     setFailedStickers((prev) => ({ ...prev, [key]: true }));
 
-  const handleSubmit = (e?: FormEvent) => {
-    e?.preventDefault();
-    const text = prompt.trim();
+  const handlePromptTextSubmit = (rawText: string) => {
+    const text = rawText.trim();
     if (!text) {
       onDispatchIncident(
         'POST /api/checkout/charge is throwing HTTP 500 on EU-WEST traffic. Wake the 4-agent monster orchestrator to trace, patch, and test safely.',
@@ -100,6 +100,11 @@ export function HomePromptView({
       return;
     }
     onExecuteRealTask(text, depthMode);
+  };
+
+  const handleSubmit = (e?: FormEvent) => {
+    e?.preventDefault();
+    handlePromptTextSubmit(prompt);
   };
 
   const handleInsertSampleStackTrace = () => {
@@ -276,28 +281,67 @@ export function HomePromptView({
               id="chimera-home-prompt"
               ariaLabel="Describe an outage, code task, or question for ChimeraOps"
               value={prompt}
-              placeholder="What monster are we waking tonight? Drop a 3:00 AM stack trace, architect a full-stack feature, or summon a multi-manager squad..."
+              placeholder="What monster are we waking tonight? Drop a 3:00 AM stack trace, attach files via +, or describe what to build..."
               rows={4}
               isThinking={isWorking}
               onChange={setPrompt}
               onSubmit={handleSubmit}
+              onSubmitPrompt={handlePromptTextSubmit}
               onStop={onStopSwarm}
               onPlusClick={handleInsertSampleStackTrace}
-              plusTitle="Insert sample production stack trace"
+              plusTitle="Attach files (No .ZIP files)"
               leftControls={
-                <button
-                  type="button"
-                  onClick={() =>
-                    setPrompt((prev) =>
-                      prev.includes('@senior_manager')
-                        ? prev
-                        : `@senior_manager ${prev}`.trim() + ' '
-                    )
-                  }
-                  className="rounded-lg px-2.5 py-1.5 font-mono text-xs text-[#8F8F86] transition-colors hover:bg-[#252522] hover:text-[#D5D5CC]"
-                >
-                  @mention bot
-                </button>
+                <div className="relative">
+                  <button
+                    type="button"
+                    data-testid="home-mention-bot-btn"
+                    onClick={() => setShowMentionMenu((v) => !v)}
+                    className="rounded-lg px-2.5 py-1.5 font-mono text-xs text-[#8F8F86] transition-colors hover:bg-[#252522] hover:text-[#D5D5CC]"
+                  >
+                    @mention bot
+                  </button>
+                  {showMentionMenu && (
+                    <div
+                      data-testid="mention-bot-menu"
+                      className="absolute bottom-full left-0 z-40 mb-2 max-h-56 w-64 overflow-y-auto rounded-2xl border border-[#303A20] bg-[#151712] p-1.5 shadow-[0_18px_50px_rgba(0,0,0,0.8)]"
+                    >
+                      {(
+                        [
+                          { handle: '@skill_bot', role: 'Hermes Skill Broker (Monitors & Supplies Skills)' },
+                          { handle: '@common_people', role: 'Common People Pulse (Public Input & Sentiment)' },
+                          { handle: '@senior_manager', role: 'Executive Delivery Lead' },
+                          { handle: '@senior_dev', role: 'Principal Systems Engineer' },
+                          { handle: '@frontend', role: 'React & UI Specialist' },
+                          { handle: '@backend', role: 'APIs & Distributed Systems' },
+                          { handle: '@data_architect', role: 'Postgres, Neon & Redis' },
+                          { handle: '@security', role: 'AppSec & Threat Auditor' },
+                          { handle: '@qa', role: 'Independent Test Verifier' },
+                        ] as const
+                      ).map((bot) => (
+                        <button
+                          key={bot.handle}
+                          type="button"
+                          onClick={() => {
+                            setPrompt((prev) =>
+                              prev.includes(bot.handle)
+                                ? prev
+                                : `${bot.handle} ${prev}`.trim() + ' '
+                            );
+                            setShowMentionMenu(false);
+                          }}
+                          className="flex w-full flex-col rounded-xl px-2.5 py-1.5 text-left transition-colors hover:bg-[#202717]"
+                        >
+                          <span className="font-mono text-xs font-bold text-[#B3DF5B]">
+                            {bot.handle}
+                          </span>
+                          <span className="text-[10.5px] text-[#9A9A92]">
+                            {bot.role}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               }
             />
 

@@ -23,6 +23,7 @@ import type {
   RealWorkCheck,
   RealWorkExecution,
   RouteDecision,
+  SkillSupplyMatch,
   SwarmExecutionPlan,
   WarRoomState,
 } from './warroom/types';
@@ -181,7 +182,7 @@ export default function App() {
   };
 
   /**
-   * REAL Multi-Agent Work Execution (ported from Samy6767f/freemodel-clone).
+   * REAL Multi-Agent Work Execution.
    * Streams SSE events from POST /api/warroom/execute-stream:
    * - Classifies prompt into 12 workflows (trivial -> fast lane; code/research/reasoning -> 4-agent swarm)
    * - Animates the real-time Orchestrator Schematic wires in lockstep with live backend agent calls
@@ -330,7 +331,7 @@ export default function App() {
                   id: `msg-route-${Date.now()}`,
                   agent: 'orchestrator',
                   handle: '@router',
-                  originRepo: 'freemodel-clone Smart Router',
+                  originRepo: 'Chimera 12-Workflow Smart Router',
                   timestamp: nowTimeLabel(),
                   headline: willFanOut
                     ? `Classified as ${route.workflow} — waking Manager Council`
@@ -370,6 +371,45 @@ export default function App() {
                   headline: `Topic [${plan.rootTopic}] distributed to ${plan.assignments.length} specialist${plan.assignments.length === 1 ? '' : 's'}`,
                   routeBadge: botList,
                   body: plan.coordinationNote,
+                },
+              ],
+            };
+          });
+        } else if (eventName === 'skill_broker') {
+          const supplies = Array.isArray(payload.supplies)
+            ? (payload.supplies as SkillSupplyMatch[])
+            : [];
+          const summary = String(
+            payload.summary ??
+              '@skill_bot monitored specialist inputs and supplied relevant installed Hermes skills.'
+          );
+          setRealWorkStatus(summary);
+          setState((prev) => {
+            const current = prev.activeWork ?? newWork;
+            const updatedWork: RealWorkExecution = {
+              ...current,
+              skillSupplies: supplies,
+            };
+            const badgeText = supplies
+              .map((s) => `${s.targetHandle} ← ${s.suppliedSkillName}`)
+              .join(' · ');
+            return {
+              ...prev,
+              activeWork: updatedWork,
+              workHistory: prev.workHistory.map((w) =>
+                w.id === updatedWork.id ? updatedWork : w
+              ),
+              messages: [
+                ...prev.messages,
+                {
+                  id: `msg-skillbroker-${Date.now()}`,
+                  agent: 'orchestrator',
+                  handle: '@skill_bot',
+                  originRepo: 'Hermes Skill Broker',
+                  timestamp: nowTimeLabel(),
+                  headline: `Monitored ${supplies.length} bot input${supplies.length === 1 ? '' : 's'} & supplied installed skills`,
+                  routeBadge: badgeText,
+                  body: supplies.map((s) => `• ${s.matchReason}`).join('\n'),
                 },
               ],
             };

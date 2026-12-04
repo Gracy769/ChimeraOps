@@ -79,6 +79,19 @@ export interface PersonaProfile {
   defaultPrompt: string;
 }
 
+export interface SkillSupplyMatch {
+  nodeId: string;
+  targetPersonaId: string;
+  targetHandle: string;
+  topicWord: string;
+  monitoredInput: string;
+  suppliedSkillId: string;
+  suppliedSkillName: string;
+  suppliedSkillFolder: string;
+  matchReason: string;
+  confidenceScore: number;
+}
+
 export interface SwarmTaskNode {
   id: string;
   personaId: string;
@@ -94,6 +107,7 @@ export interface SwarmTaskNode {
   summary?: string;
   output?: string;
   skillApplied?: string;
+  skillBrokerReason?: string;
 }
 
 export interface SwarmExecutionPlan {
@@ -101,6 +115,7 @@ export interface SwarmExecutionPlan {
   managers: string[];
   coordinationNote: string;
   assignments: SwarmTaskNode[];
+  skillSupplies?: SkillSupplyMatch[];
 }
 
 export interface RealAgentStageOutput {
@@ -123,6 +138,7 @@ export interface RealWorkExecution {
   swarmPlan: SwarmExecutionPlan | null;
   synthesisStatus: 'idle' | 'working' | 'done';
   activeSkills: string[];
+  skillSupplies?: SkillSupplyMatch[];
   stages: RealAgentStageOutput[];
   verificationChecks: RealWorkCheck[];
   finalOutput: string;

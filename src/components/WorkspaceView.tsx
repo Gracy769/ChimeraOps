@@ -246,12 +246,16 @@ export function WorkspaceView({
   // Right sidebar ONLY appears in the Code Diff tab (NEVER in Swarm, Output, or Sandbox!)
   const showRightSidebar = activeTab === 'diff';
 
-  const handleFollowUpSubmit = async (e?: FormEvent) => {
-    e?.preventDefault();
-    const trimmed = followUp.trim();
+  const handleFollowUpPromptSubmit = async (rawText: string) => {
+    const trimmed = rawText.trim();
     if (!trimmed || chatBusy) return;
     setFollowUp('');
     await onSendFollowUpChat(trimmed);
+  };
+
+  const handleFollowUpSubmit = async (e?: FormEvent) => {
+    e?.preventDefault();
+    await handleFollowUpPromptSubmit(followUp);
   };
 
   const handleGeminiAudit = async () => {
@@ -822,12 +826,13 @@ export function WorkspaceView({
               id="workspace-chat-input"
               ariaLabel="Ask the Chimera Orchestrator to build, debug, or answer anything"
               value={followUp}
-              placeholder='Ask anything ("hi", write code, debug bug, or "approve")...'
+              placeholder='Ask anything ("hi", attach files via +, summon @skill_bot or @common_people)...'
               rows={2}
               compact
               isThinking={isThinking}
               onChange={setFollowUp}
               onSubmit={handleFollowUpSubmit}
+              onSubmitPrompt={(text) => void handleFollowUpPromptSubmit(text)}
               onStop={onStopSwarm}
               leftControls={
                 <div className="flex items-center gap-2">
