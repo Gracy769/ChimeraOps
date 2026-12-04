@@ -57,9 +57,9 @@ const RATE_LIMIT_MAX_PER_WINDOW = Math.max(
   Number(process.env.RATE_LIMIT_PER_MIN) || 25
 );
 
-const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-4-hydrogen';
+const PRIMARY_GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const FALLBACK_GEMINI_MODEL =
-  process.env.GEMINI_FALLBACK_MODEL || 'gemini-3.5-flash-lite';
+  process.env.GEMINI_FALLBACK_MODEL || 'gemini-2.5-flash-lite';
 
 let marketplaceCache: {
   fetchedAt: number;
