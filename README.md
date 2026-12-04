@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="public/chimeraops-logo.svg" width="88" height="88" alt="ChimeraOps logo" />
+  <img src="public/chimeraops-logo.png" width="59" height="66" alt="ChimeraOps logo" />
   <h1>ChimeraOps</h1>
   <p><strong>An autonomous AI war room for planning, debugging, and rehearsing production incidents.</strong></p>
   <p>Route a task to a specialist swarm, coordinate the work, and get a reviewed deliverable in one command center.</p>
